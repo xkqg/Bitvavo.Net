@@ -31,6 +31,14 @@ public class BitvavoWireGoldenTests
         request.RequestUri!.PathAndQuery.ShouldBe(wire.PathAndQuery);
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.ShouldBe(wire.Body);
+        if (wire.Body.Length == 0)
+        {
+            request.Content.ShouldBeNull();
+        }
+        else
+        {
+            request.Content!.Headers.ContentType!.MediaType.ShouldBe("application/json");
+        }
 
         request.Headers.TryGetValues("Bitvavo-Access-Signature", out var signatures).ShouldBe(wire.Signed);
         if (!wire.Signed)
@@ -38,6 +46,7 @@ public class BitvavoWireGoldenTests
             return;
         }
 
+        request.Headers.GetValues("Bitvavo-Access-Key").ShouldHaveSingleItem().ShouldBe(BitvavoTestCredentials.Key);
         var timestamp = request.Headers.GetValues("Bitvavo-Access-Timestamp").Single();
         var expected = BitvavoTestCredentials.Sign(timestamp + wire.Method + request.RequestUri.PathAndQuery + body);
         signatures!.Single().ShouldBe(expected);

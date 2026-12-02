@@ -1,46 +1,22 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Net;
 using Shouldly;
 using Xunit;
-using Bitvavo.Net.Interfaces.Clients.SpotApi;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi;
 
 /// <summary>
 /// Unit tests for <see cref="BitvavoRestClientSpotApiFunding"/> — covers the three
-/// signed funding endpoints (deposit address, deposit history, withdrawal history).
+/// signed funding endpoints (deposit address, deposit history, withdrawal history). The wire shape of every call is owned by <c>BitvavoEndpointContracts</c>; these tests assert what the client reads.
 /// </summary>
 public class BitvavoRestClientSpotApiFundingTests
 {
-    private static IBitvavoRestClientSpotApiFunding FundingClientReturning(
-        string json,
-        out StubHttpMessageHandler handler,
-        HttpStatusCode status = HttpStatusCode.OK)
-    {
-        handler = new StubHttpMessageHandler(json, status);
-        return handler.RestClient().SpotApi.Funding;
-    }
-
     // ── GetDepositAddressAsync ────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task GetDepositAddressAsync_hits_v2_deposit_with_signature_and_symbol_query()
-    {
-        var funding = FundingClientReturning("""{"address":"bc1q...","paymentId":null}""", out var handler);
-
-        await funding.GetDepositAddressAsync("BTC", ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Get);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/deposit");
-        handler.Requests[0].RequestUri!.Query.ShouldContain("symbol=BTC");
-        handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-    }
 
     [Fact]
     public async Task GetDepositAddressAsync_maps_crypto_address_response()
     {
-        var funding = FundingClientReturning("""{"address":"bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh","paymentId":null}""", out _);
+        var funding = new StubHttpMessageHandler("""{"address":"bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh","paymentId":null}""").RestClient().SpotApi.Funding;
 
         var result = await funding.GetDepositAddressAsync("BTC", ct: TestContext.Current.CancellationToken);
 
@@ -54,7 +30,7 @@ public class BitvavoRestClientSpotApiFundingTests
     [Fact]
     public async Task GetDepositAddressAsync_maps_fiat_iban_response()
     {
-        var funding = FundingClientReturning("""{"iban":"NL12BITV1234567890","bic":"BITVNL2A","paymentId":"REF-123"}""", out _);
+        var funding = new StubHttpMessageHandler("""{"iban":"NL12BITV1234567890","bic":"BITVNL2A","paymentId":"REF-123"}""").RestClient().SpotApi.Funding;
 
         var result = await funding.GetDepositAddressAsync("EUR", ct: TestContext.Current.CancellationToken);
 
@@ -68,34 +44,6 @@ public class BitvavoRestClientSpotApiFundingTests
     // ── GetDepositHistoryAsync ────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task GetDepositHistoryAsync_hits_v2_depositHistory_with_optional_params()
-    {
-        var funding = FundingClientReturning("[]", out var handler);
-        var start = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var end = new DateTime(2024, 1, 2, 0, 0, 0, DateTimeKind.Utc);
-
-        await funding.GetDepositHistoryAsync(symbol: "EUR", limit: 50, startTime: start, endTime: end, ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Get);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/depositHistory");
-        var q = handler.Requests[0].RequestUri!.Query;
-        q.ShouldContain("symbol=EUR");
-        q.ShouldContain("limit=50");
-        q.ShouldContain("start=1704067200000");
-        q.ShouldContain("end=1704153600000");
-    }
-
-    [Fact]
-    public async Task GetDepositHistoryAsync_no_filter_passes_empty_query()
-    {
-        var funding = FundingClientReturning("[]", out var handler);
-
-        await funding.GetDepositHistoryAsync(ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].RequestUri!.Query.ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task GetDepositHistoryAsync_maps_array_response()
     {
         const string json = """
@@ -103,7 +51,7 @@ public class BitvavoRestClientSpotApiFundingTests
           { "timestamp": 1704067200000, "symbol": "BTC", "amount": "0.05", "address": "bc1q...", "txId": "abc...", "fee": "0", "status": "completed" }
         ]
         """;
-        var funding = FundingClientReturning(json, out _);
+        var funding = new StubHttpMessageHandler(json).RestClient().SpotApi.Funding;
 
         var result = await funding.GetDepositHistoryAsync(ct: TestContext.Current.CancellationToken);
 
@@ -121,22 +69,6 @@ public class BitvavoRestClientSpotApiFundingTests
     // ── GetWithdrawalHistoryAsync ─────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task GetWithdrawalHistoryAsync_hits_v2_withdrawalHistory_with_optional_params()
-    {
-        var funding = FundingClientReturning("[]", out var handler);
-        var start = new DateTime(2024, 6, 1, 0, 0, 0, DateTimeKind.Utc);
-
-        await funding.GetWithdrawalHistoryAsync(symbol: "BTC", limit: 25, startTime: start, ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Get);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/withdrawalHistory");
-        var q = handler.Requests[0].RequestUri!.Query;
-        q.ShouldContain("symbol=BTC");
-        q.ShouldContain("limit=25");
-        q.ShouldContain("start=1717200000000");
-    }
-
-    [Fact]
     public async Task GetWithdrawalHistoryAsync_maps_array_response()
     {
         const string json = """
@@ -144,7 +76,7 @@ public class BitvavoRestClientSpotApiFundingTests
           { "timestamp": 1717200000000, "symbol": "EUR", "amount": "100.0", "fee": "0.5", "status": "completed" }
         ]
         """;
-        var funding = FundingClientReturning(json, out _);
+        var funding = new StubHttpMessageHandler(json).RestClient().SpotApi.Funding;
 
         var result = await funding.GetWithdrawalHistoryAsync(ct: TestContext.Current.CancellationToken);
 
@@ -160,40 +92,9 @@ public class BitvavoRestClientSpotApiFundingTests
     // ── WithdrawAsync ─────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task WithdrawAsync_hits_v2_withdrawal_with_POST_and_signed_body()
-    {
-        var funding = FundingClientReturning("""{"success":true,"symbol":"BTC","amount":"0.001"}""", out var handler);
-
-        await funding.WithdrawAsync(new Bitvavo.Net.Objects.Models.Spot.BitvavoWithdrawRequest(
-            Symbol: "BTC", Amount: 0.001m, Address: "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"), ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Post);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/withdrawal");
-        handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-
-        var body = await handler.Requests[0].Content!.ReadAsStringAsync(cancellationToken: TestContext.Current.CancellationToken);
-        body.ShouldContain("\"symbol\":\"BTC\"");
-        body.ShouldContain("\"amount\":\"0.001\"");
-        body.ShouldContain("\"address\":\"bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh\"");
-    }
-
-    [Fact]
-    public async Task WithdrawAsync_passes_optional_paymentId_and_addWithdrawalFee()
-    {
-        var funding = FundingClientReturning("""{"success":true,"symbol":"XRP","amount":"50"}""", out var handler);
-
-        await funding.WithdrawAsync(new Bitvavo.Net.Objects.Models.Spot.BitvavoWithdrawRequest(
-            Symbol: "XRP", Amount: 50m, Address: "rXY...", PaymentId: "12345", AddWithdrawalFee: true), ct: TestContext.Current.CancellationToken);
-
-        var body = await handler.Requests[0].Content!.ReadAsStringAsync(cancellationToken: TestContext.Current.CancellationToken);
-        body.ShouldContain("\"paymentId\":\"12345\"");
-        body.ShouldContain("\"addWithdrawalFee\":true");
-    }
-
-    [Fact]
     public async Task WithdrawAsync_maps_response_dto()
     {
-        var funding = FundingClientReturning("""{"success":true,"symbol":"BTC","amount":"0.0012"}""", out _);
+        var funding = new StubHttpMessageHandler("""{"success":true,"symbol":"BTC","amount":"0.0012"}""").RestClient().SpotApi.Funding;
 
         var result = await funding.WithdrawAsync(new Bitvavo.Net.Objects.Models.Spot.BitvavoWithdrawRequest(
             Symbol: "BTC", Amount: 0.001m, Address: "bc1q..."), ct: TestContext.Current.CancellationToken);

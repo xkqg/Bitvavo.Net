@@ -1,45 +1,18 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Net;
 using Shouldly;
 using Xunit;
-using Bitvavo.Net.Interfaces.Clients.SpotApi;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi;
 
 /// <summary>
 /// Unit tests for <see cref="BitvavoRestClientSpotApiAccount"/> — covers the three
 /// signed account-data endpoints (account info, balances, market fees). Mocks the HTTP
-/// pipeline via <see cref="StubHttpMessageHandler"/>; verifies path, method, signed
-/// headers, and DTO mapping for each call.
+/// pipeline via <see cref="StubHttpMessageHandler"/>; verifies DTO mapping for each call. The wire shape of every call is owned by <c>BitvavoEndpointContracts</c>; these tests assert what the client reads.
 /// </summary>
 public class BitvavoRestClientSpotApiAccountTests
 {
-    private static IBitvavoRestClientSpotApiAccount AccountClientReturning(
-        string json,
-        out StubHttpMessageHandler handler,
-        HttpStatusCode status = HttpStatusCode.OK)
-    {
-        handler = new StubHttpMessageHandler(json, status);
-        return handler.RestClient().SpotApi.Account;
-    }
-
     // ── GetAccountInfoAsync ───────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task GetAccountInfoAsync_hits_v2_account_with_signature_header()
-    {
-        var account = AccountClientReturning("""{"fees":{"taker":"0.0025","maker":"0.0015","volume":"0"},"capabilities":["buy","sell"]}""", out var handler);
-
-        var result = await account.GetAccountInfoAsync(ct: TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        handler.Requests.Count.ShouldBe(1);
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Get);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/account");
-        handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-        handler.Requests[0].Headers.GetValues("Bitvavo-Access-Key").ShouldHaveSingleItem().ShouldBe("test-key");
-    }
 
     [Fact]
     public async Task GetAccountInfoAsync_maps_fees_and_capabilities()
@@ -50,7 +23,7 @@ public class BitvavoRestClientSpotApiAccountTests
           "capabilities": ["buy","sell","view","withdraw"]
         }
         """;
-        var account = AccountClientReturning(json, out _);
+        var account = new StubHttpMessageHandler(json).RestClient().SpotApi.Account;
 
         var result = await account.GetAccountInfoAsync(ct: TestContext.Current.CancellationToken);
 
@@ -64,29 +37,6 @@ public class BitvavoRestClientSpotApiAccountTests
     // ── GetBalancesAsync ──────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task GetBalancesAsync_no_filter_hits_v2_balance_with_no_query()
-    {
-        var account = AccountClientReturning("[]", out var handler);
-
-        var result = await account.GetBalancesAsync(ct: TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/balance");
-        handler.Requests[0].RequestUri!.Query.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task GetBalancesAsync_with_symbol_passes_symbol_query()
-    {
-        var account = AccountClientReturning("[]", out var handler);
-
-        await account.GetBalancesAsync(symbol: "BTC", ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/balance");
-        handler.Requests[0].RequestUri!.Query.ShouldContain("symbol=BTC");
-    }
-
-    [Fact]
     public async Task GetBalancesAsync_maps_array_response()
     {
         const string json = """
@@ -95,7 +45,7 @@ public class BitvavoRestClientSpotApiAccountTests
           { "symbol": "BTC", "available": "0.05", "inOrder": "0.01" }
         ]
         """;
-        var account = AccountClientReturning(json, out _);
+        var account = new StubHttpMessageHandler(json).RestClient().SpotApi.Account;
 
         var result = await account.GetBalancesAsync(ct: TestContext.Current.CancellationToken);
 
@@ -113,32 +63,10 @@ public class BitvavoRestClientSpotApiAccountTests
     // ── GetTradingFeesAsync ───────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task GetTradingFeesAsync_no_filter_hits_v2_account_fees_with_no_query()
-    {
-        var account = AccountClientReturning("""{"tier":"0","volume":"0","taker":"0.0025","maker":"0.0015"}""", out var handler);
-
-        var result = await account.GetTradingFeesAsync(ct: TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/account/fees");
-        handler.Requests[0].RequestUri!.Query.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task GetTradingFeesAsync_with_market_passes_market_query()
-    {
-        var account = AccountClientReturning("""{"tier":"0","volume":"0","taker":"0.0025","maker":"0.0015"}""", out var handler);
-
-        await account.GetTradingFeesAsync(market: "ETH-EUR", ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].RequestUri!.Query.ShouldContain("market=ETH-EUR");
-    }
-
-    [Fact]
     public async Task GetTradingFeesAsync_maps_tier_volume_taker_maker()
     {
         const string json = """{ "tier": "2", "volume": "5000.5", "taker": "0.0020", "maker": "0.0010" }""";
-        var account = AccountClientReturning(json, out _);
+        var account = new StubHttpMessageHandler(json).RestClient().SpotApi.Account;
 
         var result = await account.GetTradingFeesAsync(ct: TestContext.Current.CancellationToken);
 
@@ -152,27 +80,11 @@ public class BitvavoRestClientSpotApiAccountTests
     // ── ResetCancelOnDisconnectAsync ──────────────────────────────────────────────────────
 
     [Fact]
-    public async Task ResetCancelOnDisconnectAsync_hits_v2_cancelOrdersAfter_with_POST_and_numeric_codGroupId_body()
-    {
-        var account = AccountClientReturning("""{"codGroupId":7,"timeOfExpirySeconds":1717200000}""", out var handler);
-
-        await account.ResetCancelOnDisconnectAsync(codGroupId: 7, expiryAfterSeconds: 30, ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Post);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/cancelOrdersAfter");
-        handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-
-        var body = await handler.Requests[0].Content!.ReadAsStringAsync(cancellationToken: TestContext.Current.CancellationToken);
-        body.ShouldContain("\"codGroupId\":7");
-        body.ShouldContain("\"expiryAfterSeconds\":30");
-    }
-
-    [Fact]
     public async Task ResetCancelOnDisconnectAsync_maps_numeric_codGroupId_and_timeOfExpirySeconds()
     {
         // Bitvavo's cancelOrdersAfter response field is timeOfExpirySeconds (Unix SECONDS), not
         // expiresAt — the SDK mapped the wrong name so the deadline silently deserialized to 0.
-        var account = AccountClientReturning("""{"codGroupId":42,"timeOfExpirySeconds":1717209999}""", out _);
+        var account = new StubHttpMessageHandler("""{"codGroupId":42,"timeOfExpirySeconds":1717209999}""").RestClient().SpotApi.Account;
 
         var result = await account.ResetCancelOnDisconnectAsync(codGroupId: 42, expiryAfterSeconds: 60, ct: TestContext.Current.CancellationToken);
 
@@ -182,36 +94,6 @@ public class BitvavoRestClientSpotApiAccountTests
     }
 
     // ── GetTransactionHistoryAsync ────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task GetTransactionHistoryAsync_hits_v2_account_history_with_optional_params()
-    {
-        var account = AccountClientReturning("""{"items":[],"currentPage":1,"totalPages":1,"maxItems":100}""", out var handler);
-        var from = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var to = new DateTime(2024, 1, 2, 0, 0, 0, DateTimeKind.Utc);
-
-        await account.GetTransactionHistoryAsync(fromDate: from, toDate: to, page: 2, maxItems: 50, type: "deposit", ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].Method.ShouldBe(HttpMethod.Get);
-        handler.Requests[0].RequestUri!.AbsolutePath.ShouldBe("/v2/account/history");
-        var q = handler.Requests[0].RequestUri!.Query;
-        q.ShouldContain("fromDate=1704067200000");
-        q.ShouldContain("toDate=1704153600000");
-        q.ShouldContain("page=2");
-        q.ShouldContain("maxItems=50");
-        q.ShouldContain("type=deposit");
-        handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-    }
-
-    [Fact]
-    public async Task GetTransactionHistoryAsync_no_filter_passes_empty_query()
-    {
-        var account = AccountClientReturning("""{"items":[],"currentPage":1,"totalPages":1,"maxItems":100}""", out var handler);
-
-        await account.GetTransactionHistoryAsync(ct: TestContext.Current.CancellationToken);
-
-        handler.Requests[0].RequestUri!.Query.ShouldBeEmpty();
-    }
 
     [Fact]
     public async Task GetTransactionHistoryAsync_maps_paginated_response()
@@ -230,7 +112,7 @@ public class BitvavoRestClientSpotApiAccountTests
           "currentPage": 1, "totalPages": 3, "maxItems": 100
         }
         """;
-        var account = AccountClientReturning(json, out _);
+        var account = new StubHttpMessageHandler(json).RestClient().SpotApi.Account;
 
         var result = await account.GetTransactionHistoryAsync(ct: TestContext.Current.CancellationToken);
 

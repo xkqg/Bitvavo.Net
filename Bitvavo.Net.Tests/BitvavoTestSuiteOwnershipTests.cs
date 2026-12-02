@@ -9,6 +9,8 @@ namespace Bitvavo.Net.Tests;
 /// <summary>
 /// Keeps every piece of test infrastructure and every asserted fact with one owner, so the suite does not grow copies again:
 /// each rule names a source pattern, the files allowed to contain it and how often it may occur in the whole test project.
+/// The wire shape of a native REST endpoint (verb, path and query, body, signature) is owned by <c>BitvavoEndpointContracts</c> and
+/// <c>BitvavoWireGoldenTests</c>; the per-client REST tests assert what the client reads (response mapping, errors).
 /// </summary>
 public class BitvavoTestSuiteOwnershipTests
 {
@@ -17,6 +19,17 @@ public class BitvavoTestSuiteOwnershipTests
     /// <param name="AllowedIn">Where the pattern may occur, as a test on the file name; null means anywhere.</param>
     /// <param name="MaxOccurrences">How often the pattern may occur over the whole test project.</param>
     public sealed record Rule(Regex Pattern, Func<string, bool>? AllowedIn, int MaxOccurrences = int.MaxValue);
+
+    /// <summary>The per-client REST test files: they assert what the client reads, never the wire shape.</summary>
+    private static readonly string[] PerClientRestTests =
+    [
+        "BitvavoRestClientSpotApiAccountTests.cs",
+        "BitvavoRestClientSpotApiFundingTests.cs",
+        "BitvavoRestClientSpotApiInstitutionalTests.cs",
+        "BitvavoRestClientSpotApiReportTests.cs",
+        "BitvavoRestClientSpotApiTradingTests.cs",
+        "BitvavoRestClientSpotApiExchangeDataTests.cs",
+    ];
 
     /// <summary>The rules, by name.</summary>
     public static readonly IReadOnlyDictionary<string, Rule> Rules = new Dictionary<string, Rule>
@@ -39,6 +52,8 @@ public class BitvavoTestSuiteOwnershipTests
             new(new Regex(@"new ConfigurationBuilder\(\)"), null, MaxOccurrences: 1),
         ["the socket subscription validator is built in one place"] =
             new(new Regex(@"new SocketSubscriptionValidator<"), null, MaxOccurrences: 1),
+        ["the per-client REST tests do not assert the wire shape"] =
+            new(new Regex(@"RequestUri|\.Method\b|Bitvavo-Access-Signature|ShouldBeSigned"), file => !PerClientRestTests.Contains(file)),
     };
 
     /// <summary>The rule names, as theory data.</summary>
