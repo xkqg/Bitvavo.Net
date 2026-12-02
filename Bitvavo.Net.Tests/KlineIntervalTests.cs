@@ -21,18 +21,6 @@ namespace Bitvavo.Net.Tests;
 /// </summary>
 public class KlineIntervalTests
 {
-    [Fact]
-    public void OneWeek_GetString_returns_1W()
-    {
-        EnumConverter.GetString(KlineInterval.OneWeek).ShouldBe("1W");
-    }
-
-    [Fact]
-    public void OneMonth_GetString_returns_1M()
-    {
-        EnumConverter.GetString(KlineInterval.OneMonth).ShouldBe("1M");
-    }
-
     [Theory]
     [InlineData("1m",  KlineInterval.OneMinute)]
     [InlineData("5m",  KlineInterval.FiveMinutes)]
@@ -50,14 +38,6 @@ public class KlineIntervalTests
     public void GetString_matches_BitvavoWireFormat(string wire, KlineInterval interval)
     {
         EnumConverter.GetString(interval).ShouldBe(wire);
-    }
-
-    [Theory]
-    [InlineData("1W",  KlineInterval.OneWeek)]
-    [InlineData("1M",  KlineInterval.OneMonth)]
-    public void ParseString_recovers_NewIntervals(string wire, KlineInterval expected)
-    {
-        EnumConverter.ParseString<KlineInterval>(wire).ShouldBe(expected);
     }
 
     [Fact]

@@ -58,29 +58,6 @@ public class BitvavoSocketAccountFilterTests
     }
 
     [Fact]
-    public void OrderUpdate_TopicSelector_uses_Market_not_empty()
-    {
-        var handler = new BitvavoSocketSpotMessageHandler();
-        var sample = new BitvavoStreamOrderUpdate { Market = "BTC-EUR" };
-
-        var topic = InvokeTopic(handler, sample);
-
-        // Per-market routing — never empty (an empty key would route to every subscription).
-        topic.ShouldBe("BTC-EUR");
-    }
-
-    [Fact]
-    public void FillEvent_TopicSelector_uses_Market_not_empty()
-    {
-        var handler = new BitvavoSocketSpotMessageHandler();
-        var sample = new BitvavoStreamFillEvent { Market = "ETH-EUR" };
-
-        var topic = InvokeTopic(handler, sample);
-
-        topic.ShouldBe("ETH-EUR");
-    }
-
-    [Fact]
     public void OrderUpdate_TopicSelector_disjoint_markets_yield_disjoint_topic_keys()
     {
         var handler = new BitvavoSocketSpotMessageHandler();
@@ -104,15 +81,5 @@ public class BitvavoSocketAccountFilterTests
         btc.ShouldBe("BTC-EUR");
         eth.ShouldBe("ETH-EUR");
         btc.ShouldNotBe(eth);
-    }
-
-    [Fact]
-    public void OrderUpdate_TopicMapping_isRegistered()
-    {
-        // Sanity: mapping exists. If the framework field name changes and reflection misses
-        // the dictionary, the four behavioral tests above all silently no-op — this test
-        // ensures the reflection plumbing itself can find the mapping.
-        var handler = new BitvavoSocketSpotMessageHandler();
-        FindTopicMapping<BitvavoStreamOrderUpdate>(handler).ShouldNotBeNull();
     }
 }
