@@ -1,5 +1,6 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using Bitvavo.Net.Objects.Models.Spot;
 using CryptoExchange.Net.SharedApis;
@@ -14,44 +15,46 @@ internal static partial class BitvavoSharedMappingExtensions
     /// and the entry's <c>TypeString</c> keeps the Bitvavo value for exact classification. A type Bitvavo adds later is Unknown as
     /// well, never an exception.
     /// </summary>
-    public static SharedLedgerEntryType ToSharedLedgerEntryType(this string? type) => type?.ToLowerInvariant() switch
+    public static SharedLedgerEntryType ToSharedLedgerEntryType(this string? type)
+        => type is not null && LedgerEntryTypes.TryGetValue(type, out var mapped) ? mapped : SharedLedgerEntryType.Unknown;
+
+    /// <summary>The Shared ledger entry type of each Bitvavo transaction type, matched without regard to case.</summary>
+    private static readonly FrozenDictionary<string, SharedLedgerEntryType> LedgerEntryTypes = new Dictionary<string, SharedLedgerEntryType>
     {
         // A filled order. The balances it moved are separate entries (an asset leaves, another arrives), all of this type.
-        "buy" => SharedLedgerEntryType.Trade,
-        "sell" => SharedLedgerEntryType.Trade,
+        ["buy"] = SharedLedgerEntryType.Trade,
+        ["sell"] = SharedLedgerEntryType.Trade,
 
         // Assets that came in from, or went out to, another place over a blockchain or a bank.
-        "deposit" => SharedLedgerEntryType.Deposit,
-        "withdrawal" => SharedLedgerEntryType.Withdrawal,
+        ["deposit"] = SharedLedgerEntryType.Deposit,
+        ["withdrawal"] = SharedLedgerEntryType.Withdrawal,
 
         // The refund of a cancelled withdrawal belongs to the withdrawal flow: its positive quantity nets against the withdrawal's
         // negative one, so the Withdrawal entries still add up to what actually left the account.
-        "withdrawal_cancelled" => SharedLedgerEntryType.Withdrawal,
+        ["withdrawal_cancelled"] = SharedLedgerEntryType.Withdrawal,
 
         // A movement inside Bitvavo rather than over a blockchain: the closest Shared type is Transfer.
-        "internal_transfer" => SharedLedgerEntryType.Transfer,
+        ["internal_transfer"] = SharedLedgerEntryType.Transfer,
 
         // A fee rebate.
-        "rebate" => SharedLedgerEntryType.Rebate,
+        ["rebate"] = SharedLedgerEntryType.Rebate,
 
         // No Shared counterpart for the rest: calling them Trade, Transfer or Rebate would put them in the wrong sum.
-        "staking" => SharedLedgerEntryType.Unknown,
-        "fixed_staking" => SharedLedgerEntryType.Unknown,
+        ["staking"] = SharedLedgerEntryType.Unknown,
+        ["fixed_staking"] = SharedLedgerEntryType.Unknown,
 
         // An affiliate payout is referral income, not a rebate of fees the account paid.
-        "affiliate" => SharedLedgerEntryType.Unknown,
-        "distribution" => SharedLedgerEntryType.Unknown,
-        "loan" => SharedLedgerEntryType.Unknown,
+        ["affiliate"] = SharedLedgerEntryType.Unknown,
+        ["distribution"] = SharedLedgerEntryType.Unknown,
+        ["loan"] = SharedLedgerEntryType.Unknown,
 
         // Funds moved by a party outside the deposit and withdrawal flows: neither a Deposit nor a transfer between own accounts can be assumed.
-        "external_transferred_funds" => SharedLedgerEntryType.Unknown,
+        ["external_transferred_funds"] = SharedLedgerEntryType.Unknown,
 
         // A manual assignment, by the account holder or by Bitvavo.
-        "manually_assigned" => SharedLedgerEntryType.Unknown,
-        "manually_assigned_bitvavo" => SharedLedgerEntryType.Unknown,
-
-        _ => SharedLedgerEntryType.Unknown,
-    };
+        ["manually_assigned"] = SharedLedgerEntryType.Unknown,
+        ["manually_assigned_bitvavo"] = SharedLedgerEntryType.Unknown,
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// A Bitvavo transaction as Shared ledger entries: one entry per balance that moved, because a Shared entry is the change of one

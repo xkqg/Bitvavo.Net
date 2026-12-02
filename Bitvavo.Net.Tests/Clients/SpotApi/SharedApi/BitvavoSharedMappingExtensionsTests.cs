@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Enums;
+using Bitvavo.Net.Objects.Models.Spot.Streams;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
@@ -119,6 +120,22 @@ public class BitvavoSharedMappingExtensionsTests
     public void A_shared_order_type_bitvavo_cannot_place_is_rejected()
     {
         Should.Throw<ArgumentException>(() => SharedOrderType.Other.ToBitvavoOrderType());
+    }
+
+    /// <summary>A Shared order type this library does not know is out of range, not silently mapped.</summary>
+    [Fact]
+    public void A_shared_order_type_this_library_does_not_know_is_out_of_range()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => ((SharedOrderType)99).ToBitvavoOrderType());
+    }
+
+    /// <summary>An account-channel order event always has a side; one this library does not know cannot become a Shared order update.</summary>
+    [Fact]
+    public void An_order_event_with_a_side_this_library_does_not_know_cannot_become_a_shared_order_update()
+    {
+        var order = new BitvavoStreamOrderUpdate { Market = "ETH-EUR", OrderId = "o-1", Side = (OrderSide)(-9) };
+
+        Should.Throw<InvalidOperationException>(() => order.ToSharedSpotOrderUpdate());
     }
 
     // ── order status ─────────────────────────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using Bitvavo.Net.Enums;
 using CryptoExchange.Net.SharedApis;
 
@@ -159,19 +161,22 @@ internal static partial class BitvavoSharedMappingExtensions
     /// lists; <c>completed</c> is the one finished state and <c>canceled</c> the one failed state, everything between is in
     /// progress. A status this library does not know is <see cref="SharedTransferStatus.Unknown"/>.
     /// </summary>
-    public static SharedTransferStatus ToSharedTransferStatus(this string? status) => status?.ToLowerInvariant() switch
+    public static SharedTransferStatus ToSharedTransferStatus(this string? status)
+        => status is not null && TransferStatuses.TryGetValue(status, out var mapped) ? mapped : SharedTransferStatus.Unknown;
+
+    /// <summary>The Shared transfer status of each Bitvavo deposit and withdrawal status, matched without regard to case.</summary>
+    private static readonly FrozenDictionary<string, SharedTransferStatus> TransferStatuses = new Dictionary<string, SharedTransferStatus>
     {
-        "completed" => SharedTransferStatus.Completed,
-        "awaiting_processing" => SharedTransferStatus.InProgress,
-        "awaiting_email_confirmation" => SharedTransferStatus.InProgress,
-        "awaiting_bitvavo_inspection" => SharedTransferStatus.InProgress,
-        "approved" => SharedTransferStatus.InProgress,
-        "sending" => SharedTransferStatus.InProgress,
-        "in_mempool" => SharedTransferStatus.InProgress,
-        "processed" => SharedTransferStatus.InProgress,
-        "canceled" => SharedTransferStatus.Failed,
-        _ => SharedTransferStatus.Unknown,
-    };
+        ["completed"] = SharedTransferStatus.Completed,
+        ["awaiting_processing"] = SharedTransferStatus.InProgress,
+        ["awaiting_email_confirmation"] = SharedTransferStatus.InProgress,
+        ["awaiting_bitvavo_inspection"] = SharedTransferStatus.InProgress,
+        ["approved"] = SharedTransferStatus.InProgress,
+        ["sending"] = SharedTransferStatus.InProgress,
+        ["in_mempool"] = SharedTransferStatus.InProgress,
+        ["processed"] = SharedTransferStatus.InProgress,
+        ["canceled"] = SharedTransferStatus.Failed,
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The number of decimal places a price grid step needs: <c>1.00</c> is 0, <c>0.50</c> is 1, <c>0.00001</c> is 5. Trailing zeros
