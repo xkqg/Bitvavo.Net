@@ -1,6 +1,6 @@
 # Copilot Instructions for Bitvavo.Net
 
-This repository is **Bitvavo.Net** - a strongly typed C#/.NET client library for the Bitvavo spot REST and WebSocket APIs. It is built on CryptoExchange.Net 13.2.1, targets net8.0, net9.0 and net10.0, and has no futures, no margin and no testnet.
+This repository is **Bitvavo.Net** - a strongly typed C#/.NET client library for the Bitvavo spot REST and WebSocket APIs. It is built on CryptoExchange.Net 13.5.0, targets net8.0, net9.0, net10.0 and net11.0, and has no futures, no margin and no testnet.
 
 Two jobs: generating code that consumes Bitvavo.Net, and editing this library. Follow the matching section.
 
@@ -73,7 +73,7 @@ Public WebSocket ticker, ticker24h and book channels, local order book, trackers
 ## Editing this library
 
 - TDD: failing test first, confirm RED, then implement. A bug fix starts with a failing repro test.
-- 0 warnings and 0 errors on net8.0, net9.0 and net10.0. CI builds Release with `-warnaserror`.
+- 0 warnings and 0 errors on net8.0, net9.0, net10.0 and net11.0. CI builds Release with `-warnaserror`.
 - Always braces on `if`, `else`, `for`, `foreach`, `while`.
 - No static `*Helper` / `*Util` classes. Use extension methods (`this T value`) or generics.
 - No tuples. A multi-value result is a named `public readonly record struct`.
@@ -84,7 +84,7 @@ Public WebSocket ticker, ticker24h and book channels, local order book, trackers
 - A new REST endpoint needs an interface member, an implementation, and a row in `BitvavoEndpointContracts.All`.
 - Tests are xunit v3 with Shouldly. The only seam is the transport: `StubHttpMessageHandler`, CryptoExchange.Net `TestSocket`, `RecordingSocketFactory`. No mocks of the library's own types; rate limiting stays on.
 - One version number: `<Version>` in `Bitvavo.Net/Bitvavo.Net.csproj`.
-- Commands: `dotnet build Bitvavo.Net.slnx` and `dotnet run --project Bitvavo.Net.Tests -f net10.0` (also net8.0 and net9.0). `dotnet test` runs 0 tests on SDK 10.
+- Commands: `dotnet build Bitvavo.Net.slnx` and `dotnet run --project Bitvavo.Net.Tests -f net10.0` (also net8.0, net9.0 and net11.0). `dotnet test` runs 0 tests on SDK 10.
 
 ## Reference
 

@@ -3,7 +3,7 @@
   <PropertyGroup>
     <!-- One test run per library target framework: the library ships net8.0/net9.0/net10.0 and each leg
          executes the same suite on its own runtime (xunit v3 test executable: `dotnet run -f <tfm>`). -->
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
     <RootNamespace>Bitvavo.Net.Tests</RootNamespace>

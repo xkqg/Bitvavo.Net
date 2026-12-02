@@ -16,6 +16,7 @@ using CryptoExchange.Net.Objects.Options;
 using CryptoExchange.Net.SharedApis;
 using CryptoExchange.Net.Sockets;
 using CryptoExchange.Net.Sockets.Default;
+using CryptoExchange.Net.Sockets.Interfaces;
 using Microsoft.Extensions.Logging;
 
 namespace Bitvavo.Net.Clients.SpotApi;
@@ -135,13 +136,21 @@ internal sealed class BitvavoSocketClientSpotApi : SocketApiClient<BitvavoEnviro
     /// are unaffected. A connection that reconnects authenticates again with the key the client holds then: right when the key of
     /// one account is rotated (its subscriptions keep flowing), so another account needs a client of its own.
     /// </summary>
-    protected override bool ConnectionCanBeUsedFor(SocketConnection connection, string address, bool authenticated, string? topic = null)
-        => base.ConnectionCanBeUsedFor(connection, address, authenticated, topic) && Serves(connection, authenticated);
+    /// <param name="connection">The existing connection the framework considers.</param>
+    /// <param name="address">The address the request needs.</param>
+    /// <param name="authenticated">Whether the request needs an authenticated connection.</param>
+    /// <param name="processor">The subscription or query asking for a connection.</param>
+    /// <param name="topic">The topic of the request, if any.</param>
+    /// <returns>True when the framework's own checks pass and <see cref="Serves"/> accepts the connection.</returns>
+    protected override bool ConnectionCanBeUsedFor(SocketConnection connection, string address, bool authenticated, IMessageProcessor? processor, string? topic = null)
+        => base.ConnectionCanBeUsedFor(connection, address, authenticated, processor, topic) && Serves(connection, authenticated);
 
     /// <summary>
     /// Whether <paramref name="connection"/> can carry a request: any connection carries one that needs no authentication; one
     /// that does needs a connection authenticated with the API key the client holds now (no key held, no connection serves it).
     /// </summary>
+    /// <param name="connection">The connection to check.</param>
+    /// <param name="authenticated">Whether the request needs an authenticated connection.</param>
     internal bool Serves(SocketConnection connection, bool authenticated)
         => !authenticated || (AuthenticationProvider?.Key is { } current && _authenticatedWithKey.TryGetValue(connection, out var key) && key == current);
 

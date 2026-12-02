@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # One SDK builds every target framework; the 8.0 / 9.0 SDKs bring the runtimes for the per-TFM test legs.
+      # The newest SDK (11) builds every target framework; the older SDKs bring the runtimes for the per-TFM test legs.
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
@@ -23,6 +23,7 @@ jobs:
             8.0.x
             9.0.x
             10.0.x
+            11.0.x
 
       - name: Restore
         run: dotnet restore Bitvavo.Net.slnx
@@ -30,14 +31,13 @@ jobs:
       - name: Build
         run: dotnet build Bitvavo.Net.slnx --no-restore --configuration Release -warnaserror
 
-      - name: Test net8.0
-        run: dotnet run --project Bitvavo.Net.Tests/Bitvavo.Net.Tests.csproj --no-build --configuration Release --framework net8.0
-
-      - name: Test net9.0
-        run: dotnet run --project Bitvavo.Net.Tests/Bitvavo.Net.Tests.csproj --no-build --configuration Release --framework net9.0
-
-      - name: Test net10.0
-        run: dotnet run --project Bitvavo.Net.Tests/Bitvavo.Net.Tests.csproj --no-build --configuration Release --framework net10.0
+      # xunit v3 test project = an executable: `dotnet test` would run 0 tests and still exit 0. One leg per target framework.
+      - name: Test
+        shell: bash
+        run: |
+          for tfm in net8.0 net9.0 net10.0 net11.0; do
+            dotnet run --project Bitvavo.Net.Tests/Bitvavo.Net.Tests.csproj --no-build --configuration Release --framework "$tfm"
+          done
 
       - name: Pack
         run: dotnet pack Bitvavo.Net/Bitvavo.Net.csproj --no-build --configuration Release --output nupkgs

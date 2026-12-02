@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
@@ -93,6 +94,67 @@ internal sealed partial class RecordingSocketFactory : IWebsocketFactory
         /// <summary>Every <c>unsubscribe</c> frame sent on this connection.</summary>
         public IEnumerable<string> UnsubscribeFrames => Frames
             .Where(frame => frame.Contains("\"action\":\"unsubscribe\"", StringComparison.Ordinal));
+
+        /// <summary>
+        /// What Bitvavo's server holds for this connection, as <c>name:market:interval</c> entries: the replay of the frames sent on
+        /// it (subscribe adds an entry, unsubscribe removes it whoever asked for it). A closed connection holds nothing.
+        /// </summary>
+        public SortedSet<string> ServerSide()
+        {
+            var held = new SortedSet<string>(StringComparer.Ordinal);
+            if (!Socket.IsOpen)
+            {
+                return held;
+            }
+
+            foreach (var frame in Frames)
+            {
+                using var doc = JsonDocument.Parse(frame);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("action", out var action) || !root.TryGetProperty("channels", out var channels))
+                {
+                    continue;
+                }
+
+                var subscribe = action.GetString() == "subscribe";
+                foreach (var entry in channels.EnumerateArray().SelectMany(Entries))
+                {
+                    if (subscribe)
+                    {
+                        held.Add(entry);
+                    }
+                    else
+                    {
+                        held.Remove(entry);
+                    }
+                }
+            }
+
+            return held;
+        }
+
+        /// <summary>Delivers an event to the client the way Bitvavo's server does: only while this connection holds its entry.</summary>
+        /// <param name="entry">The entry the event belongs to, as <c>name:market:interval</c>.</param>
+        /// <param name="message">The raw event frame.</param>
+        public void Deliver(string entry, string message)
+        {
+            if (ServerSide().Contains(entry))
+            {
+                Socket.InvokeMessage(message);
+            }
+        }
+
+        /// <summary>The <c>name:market:interval</c> entries one channel of a subscribe or unsubscribe frame names.</summary>
+        /// <param name="channel">One element of the frame's <c>channels</c> array.</param>
+        private static IEnumerable<string> Entries(JsonElement channel)
+        {
+            var name = channel.GetProperty("name").GetString();
+            var intervals = channel.TryGetProperty("interval", out var interval)
+                ? interval.EnumerateArray().Select(x => x.GetString()).ToArray()
+                : [string.Empty];
+            return channel.GetProperty("markets").EnumerateArray()
+                .SelectMany(market => intervals.Select(iv => $"{name}:{market.GetString()}:{iv}"));
+        }
 
         [GeneratedRegex("\"key\":\"([^\"]+)\"")]
         private static partial Regex KeyPattern();

@@ -1,15 +1,10 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Collections.Generic;
 using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Models.Spot.Streams;
-using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Objects.Sockets;
-using CryptoExchange.Net.Testing;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -26,7 +21,8 @@ public class BitvavoSocketAccountDispatchTests
     private const string OrderId = "11111111-1111-1111-1111-111111111111";
     private const string FillId = "22222222-2222-2222-2222-222222222222";
 
-    private const string OrderEvent =
+    /// <summary>An <c>order</c> event of the <c>account</c> channel (market BTC-EUR), shared with the subscription probes.</summary>
+    internal const string OrderEvent =
         "{\"event\":\"order\",\"orderId\":\"" + OrderId + "\",\"market\":\"BTC-EUR\",\"created\":1700000000000,\"updated\":1700000000001," +
         "\"status\":\"new\",\"side\":\"buy\",\"orderType\":\"limit\",\"amount\":\"0.001\",\"amountRemaining\":\"0.001\",\"price\":\"50000\"," +
         "\"onHold\":\"50\",\"onHoldCurrency\":\"EUR\",\"timeInForce\":\"GTC\",\"postOnly\":false,\"selfTradePrevention\":\"decrementAndCancel\"," +
@@ -39,19 +35,7 @@ public class BitvavoSocketAccountDispatchTests
     [Fact]
     public async Task Account_order_and_fill_events_dispatch_to_their_subscriptions()
     {
-        var options = new BitvavoSocketOptions { ApiCredentials = new BitvavoCredentials("test-key", "test-secret") };
-        var client = new BitvavoSocketClient(new LoggerFactory(), Options.Create(options));
-        var socket = TestHelpers.ConfigureSocketClient(client, "wss://ws.bitvavo.com/v2/");
-
-        var frames = new List<string>();
-        socket.OnMessageSend += frame =>
-        {
-            frames.Add(frame);
-            if (frame.Contains("\"action\":\"authenticate\""))
-            {
-                socket.InvokeMessage("{\"event\":\"authenticate\",\"authenticated\":true}");
-            }
-        };
+        var (client, factory) = RecordingSocketFactory.Create("test-key");
 
         var orders = new List<DataEvent<BitvavoStreamOrderUpdate>>();
         var fills = new List<DataEvent<BitvavoStreamFillEvent>>();
@@ -59,8 +43,11 @@ public class BitvavoSocketAccountDispatchTests
         var orderSubscription = await client.SpotApi.Account.SubscribeToOrderUpdatesAsync(["BTC-EUR"], orders.Add, TestContext.Current.CancellationToken);
         var fillSubscription = await client.SpotApi.Account.SubscribeToFillUpdatesAsync(["BTC-EUR"], fills.Add, TestContext.Current.CancellationToken);
 
-        socket.InvokeMessage(OrderEvent);
-        socket.InvokeMessage(FillEvent);
+        factory.Connections.Count.ShouldBe(1);
+        var connection = factory.Connections[0];
+        var frames = connection.Frames;
+        connection.Socket.InvokeMessage(OrderEvent);
+        connection.Socket.InvokeMessage(FillEvent);
 
         orderSubscription.Success.ShouldBeTrue();
         fillSubscription.Success.ShouldBeTrue();

@@ -6,12 +6,10 @@ using System.Linq;
 namespace Bitvavo.Net.Objects.Internal;
 
 /// <summary>
-/// Which part of a channel nobody needs any more. Bitvavo's server holds one flat set of (channel, market, interval) entries
-/// per connection and an <c>unsubscribe</c> removes entries whoever asked for them, so closing a subscription may only remove the
-/// entries no other live subscription on the connection still needs. The framework cannot decide this: it compares the routes
-/// of two subscriptions as wholes, which is wrong for partial overlap (a subscription covered by a larger one sends no frame and
-/// would lose its feed when the larger one closes) and for the private <c>account</c> channel, which the order and the fill
-/// subscription share under different routes.
+/// Computes which part of a channel nobody needs any more when a subscription closes. Bitvavo's server holds one flat set of
+/// (channel, market, interval) entries per connection and an <c>unsubscribe</c> removes entries whoever asked for them, so the
+/// unsubscribe frame may only name the entries no other live subscription on the connection still needs (for example the
+/// <c>account</c> channel that the order and the fill subscription share). See ARCHITECTURE section 5.
 /// </summary>
 internal static class BitvavoChannelDemand
 {

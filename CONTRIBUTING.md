@@ -8,8 +8,8 @@ match the patterns used by `Binance.Net`, `Kraken.Net`, `Bybit.Net`, etc.
 
 ## Prerequisites
 
-- The .NET SDK for every targeted framework: **.NET 8**, **.NET 9**, and **.NET 10**.
-  The library multi-targets `net8.0;net9.0;net10.0`, so all three SDKs must be
+- The .NET SDK for every targeted framework: **.NET 8**, **.NET 9**, **.NET 10**, and **.NET 11**.
+  The library multi-targets `net8.0;net9.0;net10.0;net11.0`, so all four SDKs must be
   installed for a full matrix build.
 - Any IDE with .NET support (Visual Studio, Rider, or VS Code with the C# extension).
 
@@ -26,7 +26,7 @@ frameworks before a change is considered ready (CI builds Release with
 ## Running the tests
 
 ```bash
-dotnet run --project Bitvavo.Net.Tests --framework net10.0   # also net8.0 and net9.0
+dotnet run --project Bitvavo.Net.Tests --framework net10.0   # also net8.0, net9.0 and net11.0
 ```
 
 The test project is an xunit v3 executable: `dotnet run` runs the tests, `dotnet test`

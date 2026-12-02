@@ -6,6 +6,20 @@ All notable changes to **Bitvavo.Net** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-02
+
+Moves the dependency to **CryptoExchange.Net 13.5.0** and adds the **net11.0** target.
+
+### Changed
+- Depends on `CryptoExchange.Net` **13.5.0** (was 13.2.1). On net10.0 and net11.0 it brings `Microsoft.Extensions.*` **11.0.0** (on net10.0 also `System.Text.Json` and `System.Threading.Channels` 11.0.0), so a net10.0 application that pins one of those packages at 10.x directly gets a package-downgrade error (NU1605) until it raises that pin to 11.0.0; net8.0 and net9.0 stay on 10.0.1.
+- Targets `net8.0;net9.0;net10.0;net11.0` (net11.0 added).
+- CryptoExchange.Net 13.4 puts a subscription that partially overlaps another on a connection of its own; only identical subscriptions share a connection. Measured: `[BTC-EUR, ETH-EUR]` + `[ETH-EUR]` now open two connections. The order and the fill subscription and two candle intervals of one market still share one connection, so the unsubscribe rule of 0.5.1 (`BitvavoChannelDemand`) stays.
+- The private-subscription connection check (`ConnectionCanBeUsedFor`) overrides the overload CryptoExchange.Net 13.4 keeps (the one that receives the subscription); the overload it overrode before no longer exists.
+
+### Tests
+- The overlapping-subscription probes model Bitvavo's server per connection (`RecordingSocketFactory`: one test socket per connection, an event is delivered only on a connection that holds its entry). CryptoExchange.Net's `TestHelpers.ConfigureSocketClient` hands one socket to every connection, which mixes up the frames once subscriptions land on separate connections. The probes pass on 13.2.1 and 13.5.0, and still fail on both when the unsubscribe rule is switched off.
+- CI and the publish workflow test every target framework in one loop, with the .NET 11 SDK added.
+
 ## [0.5.1] — 2026-10-19
 
 Moves the dependency to **CryptoExchange.Net 13.2.1** and stops overlapping WebSocket subscriptions from silencing each other.

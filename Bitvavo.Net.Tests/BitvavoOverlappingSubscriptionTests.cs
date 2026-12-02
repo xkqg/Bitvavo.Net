@@ -3,108 +3,50 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Enums;
-using Bitvavo.Net.Objects.Options;
-using CryptoExchange.Net.Objects.Sockets;
-using CryptoExchange.Net.Testing;
-using CryptoExchange.Net.Testing.Implementations;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
 namespace Bitvavo.Net.Tests;
 
 /// <summary>
-/// Subscriptions that overlap on one connection. What Bitvavo's server holds is the replay of the frames the client sent
-/// (subscribe adds a market of a channel, unsubscribe removes it, a closed connection ends everything), so the invariant pinned
-/// here is: a channel stays subscribed server-side until the last live subscription that needs it closes.
-/// CryptoExchange.Net does not send a subscribe frame for a subscription an earlier one covers and decides on its own whether a
-/// close needs an unsubscribe frame; it gets partial overlap wrong in both directions (13.1.0 and 13.2.x differ), so the
-/// unsubscribe frame is built from what no other live subscription still needs. Measured live on the public WebSocket
-/// (2026-10-19): without that, a subscriber whose frame was skipped received 0 trades in 120 s after the covering subscription closed.
+/// Subscriptions that overlap, against a model of Bitvavo's server: per connection it holds the replay of the frames sent on it
+/// and sends an event only on a connection that holds the event's entry. Pinned invariant: an entry stays subscribed server-side
+/// until the last live subscription that needs it closes, whichever connections CryptoExchange.Net puts the subscriptions on.
+/// Re-run on every CryptoExchange.Net bump (history and measurements: ARCHITECTURE section 5).
 /// </summary>
 public class BitvavoOverlappingSubscriptionTests
 {
     private const string EthTrade = """{"event":"trade","timestamp":1548685870299,"market":"ETH-EUR","id":"a1","amount":"1","price":"3000","side":"buy"}""";
 
-    private const string BtcOrder = """{"event":"order","orderId":"11111111-1111-1111-1111-111111111111","market":"BTC-EUR","created":1700000000000,"updated":1700000000001,"status":"new","side":"buy","orderType":"limit","amount":"0.001","amountRemaining":"0.001","price":"50000","onHold":"50","onHoldCurrency":"EUR","timeInForce":"GTC","postOnly":false,"selfTradePrevention":"decrementAndCancel","visible":true,"filledAmount":"0","filledAmountQuote":"0","executionType":"new"}""";
-
     private const string EthCandleHour = """{"event":"candle","market":"ETH-EUR","interval":"1h","candle":[[1714132800000,"2003.35","2004.46","2001.95","2004.20","28.85"]]}""";
 
-    /// <summary>The client, its test socket and every frame the client sent, in order.</summary>
-    private sealed class Rig
+    /// <summary>A socket client on a recording transport, plus the server model over all its connections.</summary>
+    /// <param name="withCredentials">True to give the client stub API credentials, which private subscriptions need.</param>
+    private sealed class Rig(bool withCredentials = false)
     {
-        public Rig(bool withCredentials = false)
+        private readonly RecordingSocketFactory.Rig _rig = RecordingSocketFactory.Create(withCredentials ? "test-key" : null);
+
+        /// <summary>The client under test.</summary>
+        public BitvavoSocketClient Client => _rig.Client;
+
+        /// <summary>True when the server holds nothing for the client any more (unsubscribed, or every connection closed).</summary>
+        public bool FeedEnded => ServerSide().Count == 0;
+
+        /// <summary>The entries the server holds over all open connections of the client, as <c>name:market:interval</c>.</summary>
+        public SortedSet<string> ServerSide() => new(_rig.Factory.Connections.SelectMany(connection => connection.ServerSide()), StringComparer.Ordinal);
+
+        /// <summary>Publishes an event the way the server does: on every connection that holds its entry, on no other.</summary>
+        /// <param name="entry">The entry the event belongs to, as <c>name:market:interval</c> (for example <c>trades:ETH-EUR:</c>).</param>
+        /// <param name="message">The raw event frame.</param>
+        public void Publish(string entry, string message)
         {
-            var options = new BitvavoSocketOptions();
-            if (withCredentials)
+            foreach (var connection in _rig.Factory.Connections)
             {
-                options.ApiCredentials = new BitvavoCredentials("test-key", "test-secret");
+                connection.Deliver(entry, message);
             }
-
-            Client = new BitvavoSocketClient(new LoggerFactory(), Options.Create(options));
-            Socket = TestHelpers.ConfigureSocketClient(Client, "wss://ws.bitvavo.com/v2/");
-            Socket.OnMessageSend += frame =>
-            {
-                Frames.Add(frame);
-                if (frame.Contains("\"action\":\"authenticate\""))
-                {
-                    Socket.InvokeMessage("{\"event\":\"authenticate\",\"authenticated\":true}");
-                }
-            };
-        }
-
-        public BitvavoSocketClient Client { get; }
-
-        public TestSocket Socket { get; }
-
-        public List<string> Frames { get; } = new();
-
-        /// <summary>True when the feed is gone: no channel is held any more, or the connection itself was closed (closing the last subscription closes the socket).</summary>
-        public bool FeedEnded => ServerSide().Count == 0 || Client.SpotApi.CurrentConnections == 0;
-
-        /// <summary>The channels Bitvavo's server holds after the frames sent so far, as <c>name:market:interval</c>.</summary>
-        public SortedSet<string> ServerSide()
-        {
-            var held = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var frame in Frames)
-            {
-                using var doc = JsonDocument.Parse(frame);
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("action", out var action) || !root.TryGetProperty("channels", out var channels))
-                {
-                    continue;
-                }
-
-                foreach (var channel in channels.EnumerateArray())
-                {
-                    var name = channel.GetProperty("name").GetString();
-                    var intervals = channel.TryGetProperty("interval", out var iv)
-                        ? iv.EnumerateArray().Select(x => x.GetString()).ToArray()
-                        : [string.Empty];
-                    foreach (var market in channel.GetProperty("markets").EnumerateArray().Select(x => x.GetString()))
-                    {
-                        foreach (var interval in intervals)
-                        {
-                            var key = $"{name}:{market}:{interval}";
-                            if (action.GetString() == "subscribe")
-                            {
-                                held.Add(key);
-                            }
-                            else
-                            {
-                                held.Remove(key);
-                            }
-                        }
-                    }
-                }
-            }
-
-            return held;
         }
     }
 
@@ -120,13 +62,13 @@ public class BitvavoOverlappingSubscriptionTests
         subA.Success.ShouldBeTrue();
         subB.Success.ShouldBeTrue();
 
-        rig.Socket.InvokeMessage(EthTrade);
+        rig.Publish("trades:ETH-EUR:", EthTrade);
         a.ShouldBe(1);
         b.ShouldBe(1);
 
         await subA.Data.CloseAsync();
         rig.ServerSide().ShouldContain("trades:ETH-EUR:", "B is still subscribed");
-        rig.Socket.InvokeMessage(EthTrade);
+        rig.Publish("trades:ETH-EUR:", EthTrade);
         b.ShouldBe(2);
 
         await subB.Data.CloseAsync();
@@ -151,7 +93,7 @@ public class BitvavoOverlappingSubscriptionTests
 
         rig.ServerSide().ShouldContain("trades:ETH-EUR:", "B (ETH-EUR) is still subscribed, so the server must still send it");
         rig.ServerSide().ShouldNotContain("trades:BTC-EUR:", "nobody needs BTC-EUR any more");
-        rig.Socket.InvokeMessage(EthTrade);
+        rig.Publish("trades:ETH-EUR:", EthTrade);
         b.ShouldBe(1);
     }
 
@@ -170,7 +112,7 @@ public class BitvavoOverlappingSubscriptionTests
 
         rig.ServerSide().ShouldContain("trades:ETH-EUR:");
         rig.ServerSide().ShouldContain("trades:BTC-EUR:");
-        rig.Socket.InvokeMessage(EthTrade);
+        rig.Publish("trades:ETH-EUR:", EthTrade);
         a.ShouldBe(1);
     }
 
@@ -188,7 +130,7 @@ public class BitvavoOverlappingSubscriptionTests
         await fillSub.Data.CloseAsync();
 
         rig.ServerSide().ShouldContain("account:BTC-EUR:", "the order subscription still needs the account channel");
-        rig.Socket.InvokeMessage(BtcOrder);
+        rig.Publish("account:BTC-EUR:", BitvavoSocketAccountDispatchTests.OrderEvent);
         orders.ShouldBe(1);
     }
 
@@ -222,7 +164,7 @@ public class BitvavoOverlappingSubscriptionTests
 
         rig.ServerSide().ShouldContain("candles:ETH-EUR:1h");
         rig.ServerSide().ShouldNotContain("candles:ETH-EUR:1d");
-        rig.Socket.InvokeMessage(EthCandleHour);
+        rig.Publish("candles:ETH-EUR:1h", EthCandleHour);
         hours.ShouldBe(1);
     }
 }

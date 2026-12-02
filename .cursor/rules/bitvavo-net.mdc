@@ -85,7 +85,7 @@ Cancelling the token passed to the subscribe call also closes the subscription.
 ## Hard rules when editing this repository
 
 - TDD: failing test first, confirm RED, then implement. Bug fix = failing repro first.
-- 0 warnings and 0 errors on net8.0, net9.0, net10.0. CI builds Release with `-warnaserror`.
+- 0 warnings and 0 errors on net8.0, net9.0, net10.0, net11.0. CI builds Release with `-warnaserror`.
 - Always braces on `if`, `else`, `for`, `foreach`, `while`.
 - No static `*Helper` / `*Util` classes: extension methods (`this T value`) or generics.
 - No tuples: a multi-value result is a named `public readonly record struct`.
@@ -95,7 +95,7 @@ Cancelling the token passed to the subscribe call also closes the subscription.
 - New REST endpoint = interface member + implementation + a row in `BitvavoEndpointContracts.All`.
 - Tests: the only seam is the transport (`StubHttpMessageHandler`, CryptoExchange.Net `TestSocket`, `RecordingSocketFactory`). No mocks of own types. Rate limiting stays on.
 - One version number: `<Version>` in `Bitvavo.Net/Bitvavo.Net.csproj`.
-- Commands: `dotnet build Bitvavo.Net.slnx`, `dotnet run --project Bitvavo.Net.Tests -f net10.0` (also net8.0, net9.0). `dotnet test` runs 0 tests on SDK 10.
+- Commands: `dotnet build Bitvavo.Net.slnx`, `dotnet run --project Bitvavo.Net.Tests -f net10.0` (also net8.0, net9.0, net11.0). `dotnet test` runs 0 tests on SDK 10.
 
 ## Reference
 

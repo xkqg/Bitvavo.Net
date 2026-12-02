@@ -2,7 +2,7 @@
 
 > Strongly typed .NET client library for the Bitvavo spot REST and WebSocket APIs. Built on CryptoExchange.Net, with Shared API abstractions for exchange-agnostic code.
 
-Bitvavo.Net provides typed REST and WebSocket clients, automatic WebSocket reconnection, client-side rate limiting that follows Bitvavo's two weight budgets, dependency injection, and the standard CryptoExchange.Net result model. REST calls return `HttpResult<T>`, WebSocket subscriptions return `WebSocketResult<UpdateSubscription>`. Package id: `Bitvavo.Net`. Repository version: 0.5.1 (pre-1.0). Targets net8.0, net9.0, net10.0. Bitvavo is spot only: no futures, no margin, no testnet.
+Bitvavo.Net provides typed REST and WebSocket clients, automatic WebSocket reconnection, client-side rate limiting that follows Bitvavo's two weight budgets, dependency injection, and the standard CryptoExchange.Net result model. REST calls return `HttpResult<T>`, WebSocket subscriptions return `WebSocketResult<UpdateSubscription>`. Package id: `Bitvavo.Net`. Repository version: 0.5.2 (pre-1.0). Targets net8.0, net9.0, net10.0, net11.0. Bitvavo is spot only: no futures, no margin, no testnet.
 
 ## Documentation
 
@@ -53,7 +53,7 @@ Bitvavo.Net provides typed REST and WebSocket clients, automatic WebSocket recon
 
 ## Contributing rules
 
-- TDD: failing test first. 0 warnings and 0 errors on net8.0, net9.0, net10.0.
+- TDD: failing test first. 0 warnings and 0 errors on net8.0, net9.0, net10.0, net11.0.
 - Always braces on control flow. No static Helper/Util classes (use extension methods or generics). No tuples (use `readonly record struct`).
 - XML docs on public members. English only. One version number: `<Version>` in `Bitvavo.Net/Bitvavo.Net.csproj`.
 - Extend the Shared API with one partial file per capability (see AGENTS.md).

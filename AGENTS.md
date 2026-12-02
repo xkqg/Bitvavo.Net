@@ -5,9 +5,9 @@ description: Use Bitvavo.Net when generating C#/.NET code for the Bitvavo crypto
 
 # Bitvavo.Net
 
-.NET client for the Bitvavo spot REST and WebSocket APIs. Built on CryptoExchange.Net 13.2.1.
-Package id: `Bitvavo.Net`. Repository version: 0.5.1 (pre-1.0, the API may change in a minor release).
-Targets: net8.0, net9.0, net10.0.
+.NET client for the Bitvavo spot REST and WebSocket APIs. Built on CryptoExchange.Net 13.5.0.
+Package id: `Bitvavo.Net`. Repository version: 0.5.2 (pre-1.0, the API may change in a minor release).
+Targets: net8.0, net9.0, net10.0, net11.0.
 Bitvavo is spot only. No futures, no margin, no testnet.
 
 Part 1 = using the library. Part 2 = contributing to it.
@@ -339,7 +339,7 @@ Set it at start-up. A replacement starts counting from zero. Events: `RateLimitT
 ## 15. Hard rules
 
 1. TDD. Failing test first, see it RED, then implement. A bug fix starts with a failing repro test.
-2. 0 warnings and 0 errors on every target framework (net8.0, net9.0, net10.0). CI builds Release with `-warnaserror`; that includes NuGet advisories (NU19xx).
+2. 0 warnings and 0 errors on every target framework (net8.0, net9.0, net10.0, net11.0). CI builds Release with `-warnaserror`; that includes NuGet advisories (NU19xx).
 3. Always braces on control flow: `if`, `else`, `for`, `foreach`, `while`. One-liners too.
 4. No static `*Helper` / `*Util` / `*Utility` classes. Shared logic = extension method (`this T value`) or a generic. Static classes only for named domain things (`BitvavoExchange`, `BitvavoErrors`, `BitvavoSharedParameters`) or for extension methods (`BitvavoSharedMappingExtensions`).
 5. No tuples. A multi-value result is a named `public readonly record struct` (deconstructs like a tuple, keeps names in IntelliSense and stack traces).
@@ -359,7 +359,7 @@ Set it at start-up. A replacement starts counting from zero. Events: `RateLimitT
 dotnet restore Bitvavo.Net.slnx
 dotnet build Bitvavo.Net.slnx                                         # library, tests, examples
 dotnet build Bitvavo.Net.slnx --configuration Release -warnaserror    # what CI runs
-dotnet run --project Bitvavo.Net.Tests -f net10.0                     # also net8.0 and net9.0
+dotnet run --project Bitvavo.Net.Tests -f net10.0                     # also net8.0, net9.0 and net11.0
 ```
 
 - The test project is an xunit v3 executable (`OutputType` Exe): `dotnet run` runs the tests. `dotnet test` on SDK 10 runs 0 tests and still exits 0 (see `.github/workflows/ci.yml`). A run with 0 tests is a failure.
@@ -405,7 +405,7 @@ Request path: sub-client -> `RequestDefinitionCache.GetOrCreate` -> `RestApiClie
 
 ## 19. Add a socket subscription
 
-1. Test first, through the framework's test transport: `TestHelpers.ConfigureSocketClient(client, "wss://ws.bitvavo.com/v2/")` returns a `TestSocket`; collect the frames the client sends with `socket.OnMessageSend`, feed Bitvavo-shaped frames with `socket.InvokeMessage(...)` (see `BitvavoSocketSubscriptionTests`, `BitvavoSocketAccountDispatchTests`). A private subscription needs the `authenticate` reply: `{"event":"authenticate","authenticated":true}`.
+1. Test first, through the test transport `RecordingSocketFactory.Create(apiKey?)`: every connection gets its own `TestSocket`, records its frames (`Frames`), answers `authenticate` like Bitvavo, and models the server (`ServerSide()`, `Deliver(entry, frame)`); see `BitvavoSocketAccountDispatchTests`, `BitvavoOverlappingSubscriptionTests`. CryptoExchange.Net's `TestHelpers.ConfigureSocketClient` hands ONE `TestSocket` to every connection, so it only fits single-connection tests (`BitvavoSocketSubscriptionTests`).
 2. Member on `IBitvavoSocketClientSpotApiExchangeData` or `IBitvavoSocketClientSpotApiAccount`. Event model in `Objects/Models/Spot/Streams/`.
 3. Implement in `BitvavoSocketClientSpotApiExchangeData` / `BitvavoSocketClientSpotApiAccount` with `BitvavoSubscription<T>` (public) or `BitvavoAccountSubscription<T>` (private, authenticated). Subscribe through `SubscribeInternalAsync`.
 4. Register the topic key in `BitvavoSocketSpotMessageHandler` with `AddTopicMapping<T>(...)`. The event type comes from the `event` field of each message.
@@ -438,7 +438,7 @@ A capability = three things, nothing else:
 
 ## 22. CI, release, pull requests
 
-- `.github/workflows/ci.yml` (push and pull request to master): ubuntu and windows, SDK 8, 9 and 10, restore, Release build with `-warnaserror`, tests on net8.0, net9.0, net10.0, pack validation (exactly one `.nupkg`, no `.snupkg`).
+- `.github/workflows/ci.yml` (push and pull request to master): ubuntu and windows, SDK 8, 9, 10 and 11, restore, Release build with `-warnaserror`, tests on net8.0, net9.0, net10.0, net11.0, pack validation (exactly one `.nupkg`, no `.snupkg`).
 - `.github/workflows/publish.yml` (GitHub release published): same build and tests, pack, push to NuGet.
 - Release: bump `<Version>` in `Bitvavo.Net/Bitvavo.Net.csproj`, move `[Unreleased]` entries in `CHANGELOG.md` under the new version, publish a GitHub release.
 - Pull request: topic branch, test first, 0 warnings, all target frameworks green, describe change and motivation, reference the issue. See `CONTRIBUTING.md`.
