@@ -405,7 +405,7 @@ Request path: sub-client -> `RequestDefinitionCache.GetOrCreate` -> `RestApiClie
 
 ## 19. Add a socket subscription
 
-1. Test first, through the test transport `RecordingSocketFactory.Create(apiKey?)`: every connection gets its own `TestSocket`, records its frames (`Frames`), answers `authenticate` like Bitvavo, and models the server (`ServerSide()`, `Deliver(entry, frame)`); see `BitvavoSocketAccountDispatchTests`, `BitvavoOverlappingSubscriptionTests`. CryptoExchange.Net's `TestHelpers.ConfigureSocketClient` hands ONE `TestSocket` to every connection, so it only fits single-connection tests (`BitvavoSocketSubscriptionTests`).
+1. Test first, through the test transport `RecordingSocketFactory.Create(apiKey?)`: every connection gets its own `TestSocket`, records its frames (`Frames`), answers `authenticate` like Bitvavo, and models the server (`ServerSide()`, `Deliver(entry, frame)`); see `BitvavoSocketAccountDispatchTests`, `BitvavoOverlappingSubscriptionTests`. The exact subscribe frame and the event model are pinned with CryptoExchange.Net's `SocketSubscriptionValidator` on a `RecordingSocketFactory.NewClient()` (see `BitvavoSocketSubscriptionTests`).
 2. Member on `IBitvavoSocketClientSpotApiExchangeData` or `IBitvavoSocketClientSpotApiAccount`. Event model in `Objects/Models/Spot/Streams/`.
 3. Implement in `BitvavoSocketClientSpotApiExchangeData` / `BitvavoSocketClientSpotApiAccount` with `BitvavoSubscription<T>` (public) or `BitvavoAccountSubscription<T>` (private, authenticated). Subscribe through `SubscribeInternalAsync`.
 4. Register the topic key in `BitvavoSocketSpotMessageHandler` with `AddTopicMapping<T>(...)`. The event type comes from the `event` field of each message.
@@ -430,7 +430,9 @@ A capability = three things, nothing else:
 ## 21. Tests
 
 - xunit v3 and Shouldly. No mocking library.
-- The only seam is the transport. REST: `StubHttpMessageHandler` (canned JSON, records requests) with the `RestClient()` extension that builds the real `BitvavoRestClient`. WebSocket: CryptoExchange.Net's `TestSocket` via `TestHelpers.ConfigureSocketClient`, or `RecordingSocketFactory` when more than one connection matters. `HangingHttpMessageHandler` for timeouts.
+- The only seam is the transport. REST: `StubHttpMessageHandler` (canned JSON, records requests; `Json`, `BadSignature`, `UnknownOrder` responses) with the `RestClient()` extension that builds the real `BitvavoRestClient`. WebSocket: `RecordingSocketFactory.Create` (one `TestSocket` per connection, Bitvavo's server modelled per connection) or `NewClient` for a plain client. `HangingHttpMessageHandler` for timeouts.
+- One owner per fact and per helper. What a REST call sends is a row in `BitvavoEndpointContracts`, not an assertion in a per-client test. A rule every Shared capability follows is a row in `BitvavoSharedCapabilityPolicyTests`. Reuse `BitvavoTestCredentials`, `BitvavoSharedTestData`, `HttpRequestMessageAssertions`, `ErrorAssertions`, `ProcessWideDefaults`, `TestConfiguration`, `BitvavoWireJson`. `BitvavoTestSuiteOwnershipTests` fails on a copy.
+- Delete a test only when another test asserts the same for the same input with the same or a stronger assertion; the per-class coverage must not drop.
 - The library's own types are never replaced by test doubles. Rate limiting is never switched off: the assembly attribute `FreshRateLimiter` gives every test a fresh `BitvavoRateLimiters`, and the assembly runs serially.
 - Every awaited call passes `TestContext.Current.CancellationToken`.
 - Test names are sentences with underscores. Test classes carry an XML summary saying what they pin.

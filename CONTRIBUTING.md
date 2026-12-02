@@ -42,6 +42,11 @@ The only test seam is the network transport — `StubHttpMessageHandler` for RES
 payloads shaped like Bitvavo's documentation. The library's own types are never
 replaced by test doubles, and rate limiting is never switched off.
 
+Every fact has one test and every piece of test infrastructure one owner: what a REST
+call sends is a row in `BitvavoEndpointContracts`, a rule all Shared capabilities
+follow is a row in `BitvavoSharedCapabilityPolicyTests`, and the helpers live in one
+file each. `BitvavoTestSuiteOwnershipTests` fails when a copy appears.
+
 ## Test-driven development
 
 This project is developed test-first. For any new endpoint, model, or behaviour
