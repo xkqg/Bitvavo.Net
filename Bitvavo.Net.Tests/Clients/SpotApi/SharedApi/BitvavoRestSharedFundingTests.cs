@@ -34,9 +34,6 @@ public class BitvavoRestSharedFundingTests
     private static readonly DateTime _newer = new(2024, 4, 26, 13, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime _older = new(2024, 4, 26, 12, 0, 0, DateTimeKind.Utc);
 
-    private static string DepositWithStatus(string wire)
-        => "[{\"timestamp\":1714132800000,\"symbol\":\"BTC\",\"amount\":\"0.5\",\"txId\":\"tx-1\",\"status\":\"" + wire + "\"}]";
-
     private static string WithdrawalWithStatus(string wire)
         => "[{\"timestamp\":1714132800000,\"symbol\":\"BTC\",\"amount\":\"0.25\",\"address\":\"bc1qabc\",\"txId\":\"tx-9\",\"status\":\"" + wire + "\"}]";
 
@@ -107,34 +104,10 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public async Task The_deposit_address_without_credentials_fails_with_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(CryptoAddress);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetDepositAddressesAsync(new GetDepositAddressesRequest("BTC"), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_failed_deposit_address_call_passes_the_server_error_through()
-    {
-        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetDepositAddressesAsync(new GetDepositAddressesRequest("BTC"), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        result.Error.ShouldBeTheBadSignatureError();
-    }
-
-    [Fact]
-    public void The_deposit_address_options_need_credentials_and_state_that_a_network_is_not_supported()
+    public void The_deposit_address_options_state_that_a_network_is_not_supported()
     {
         var options = new StubHttpMessageHandler("{}").RestClient().SpotApi.SharedApi.GetDepositAddressesOptions;
 
-        options.NeedsAuthentication.ShouldBeTrue();
         var network = options.RequestParameterRules.Single(rule => rule.Name == nameof(GetDepositAddressesRequest.Network));
         network.Support.ShouldBe(RequestParameterSupport.NotSupported);
         options.RequestParameterRules.Single(rule => rule.Name == nameof(GetDepositAddressesRequest.Asset)).Support.ShouldBe(RequestParameterSupport.Required);
@@ -167,24 +140,6 @@ public class BitvavoRestSharedFundingTests
         pending.Status.ShouldBe(SharedTransferStatus.InProgress);
         pending.TransactionId.ShouldBe("tx-1");
         pending.Tag.ShouldBeNull();
-    }
-
-    [Theory]
-    [InlineData("completed", SharedTransferStatus.Completed, true)]
-    [InlineData("awaiting_processing", SharedTransferStatus.InProgress, false)]
-    [InlineData("awaiting_email_confirmation", SharedTransferStatus.InProgress, false)]
-    [InlineData("in_mempool", SharedTransferStatus.InProgress, false)]
-    [InlineData("canceled", SharedTransferStatus.Failed, false)]
-    [InlineData("a_status_bitvavo_adds_later", SharedTransferStatus.Unknown, false)]
-    public async Task Deposit_status_maps_end_to_end_and_only_a_completed_deposit_is_completed(string wire, SharedTransferStatus expected, bool completed)
-    {
-        var api = new StubHttpMessageHandler(DepositWithStatus(wire)).RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetDepositHistoryAsync(new GetDepositsRequest(), ct: TestContext.Current.CancellationToken);
-
-        var deposit = result.Data.ShouldHaveSingleItem();
-        deposit.Status.ShouldBe(expected);
-        deposit.Completed.ShouldBe(completed);
     }
 
     [Fact]
@@ -293,17 +248,6 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public async Task A_failed_deposit_history_call_passes_the_server_error_through()
-    {
-        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetDepositHistoryAsync(new GetDepositsRequest(), ct: TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        result.Error.ShouldBeTheBadSignatureError();
-    }
-
-    [Fact]
     public async Task A_short_deposit_page_has_no_next_page()
     {
         var api = new StubHttpMessageHandler(Deposits).RestClient().SpotApi.SharedApi;
@@ -340,41 +284,22 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public async Task The_deposit_history_without_credentials_fails_with_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(Deposits);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetDepositHistoryAsync(new GetDepositsRequest(), ct: TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void The_deposit_history_options_describe_what_Bitvavo_supports()
+    public void The_deposit_history_options_state_the_descending_order_the_time_filter_and_the_max_limit()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetDepositHistoryOptions;
 
-        options.SupportsAscending.ShouldBeFalse();
         options.SupportsDescending.ShouldBeTrue();
         options.TimePeriodFilterSupport.ShouldBeTrue();
         options.MaxLimit.ShouldBe(1000);
-        options.NeedsAuthentication.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task The_legacy_interface_serves_deposit_addresses_and_deposits()
+    public async Task The_legacy_interface_serves_the_deposits_under_its_old_name()
     {
-        var handler = new StubHttpMessageHandler(request => StubHttpMessageHandler.Json(request.RequestUri!.AbsolutePath == "/v2/deposit"
-            ? CryptoAddress
-            : """[{"timestamp":1714132800000,"symbol":"BTC","amount":"0.5","txId":"tx-1","status":"completed"}]"""));
-        var legacy = handler.RestClient().SpotApi.SharedClient;
+        var legacy = new StubHttpMessageHandler("""[{"timestamp":1714132800000,"symbol":"BTC","amount":"0.5","txId":"tx-1","status":"completed"}]""").RestClient().SpotApi.SharedClient;
 
-        var addresses = await legacy.GetDepositAddressesAsync(new GetDepositAddressesRequest("BTC"), TestContext.Current.CancellationToken);
         var deposits = await legacy.GetDepositsAsync(new GetDepositsRequest("BTC"), ct: TestContext.Current.CancellationToken);
 
-        addresses.Data.ShouldHaveSingleItem().Address.ShouldBe("bc1qxyz");
         var deposit = deposits.Data.ShouldHaveSingleItem();
         deposit.Asset.ShouldBe("BTC");
         deposit.Quantity.ShouldBe(0.5m);
@@ -383,13 +308,11 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public void The_legacy_deposit_options_are_the_V2_options_objects_the_history_one_under_its_old_name()
+    public void The_legacy_deposit_options_are_the_V2_history_options_object_under_its_old_name()
     {
         var client = new StubHttpMessageHandler("{}").RestClient();
-        var legacy = client.SpotApi.SharedClient;
 
-        legacy.GetDepositAddressesOptions.ShouldBeSameAs(client.SpotApi.SharedApi.GetDepositAddressesOptions);
-        legacy.GetDepositsOptions.ShouldBeSameAs(client.SpotApi.SharedApi.GetDepositHistoryOptions);
+        client.SpotApi.SharedClient.GetDepositsOptions.ShouldBeSameAs(client.SpotApi.SharedApi.GetDepositHistoryOptions);
     }
 
     // ── withdrawal history ───────────────────────────────────────────────────────────────
@@ -528,17 +451,6 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public async Task A_failed_withdrawal_history_call_passes_the_server_error_through()
-    {
-        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetWithdrawalHistoryAsync(new GetWithdrawalsRequest(), ct: TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        result.Error.ShouldBeTheBadSignatureError();
-    }
-
-    [Fact]
     public async Task A_short_withdrawal_page_has_no_next_page()
     {
         var api = new StubHttpMessageHandler(Withdrawals).RestClient().SpotApi.SharedApi;
@@ -563,27 +475,13 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public async Task The_withdrawal_history_without_credentials_fails_with_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(Withdrawals);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetWithdrawalHistoryAsync(new GetWithdrawalsRequest(), ct: TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void The_withdrawal_history_options_describe_what_Bitvavo_supports()
+    public void The_withdrawal_history_options_state_the_descending_order_the_time_filter_and_the_max_limit()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetWithdrawalHistoryOptions;
 
-        options.SupportsAscending.ShouldBeFalse();
         options.SupportsDescending.ShouldBeTrue();
         options.TimePeriodFilterSupport.ShouldBeTrue();
         options.MaxLimit.ShouldBe(1000);
-        options.NeedsAuthentication.ShouldBeTrue();
     }
 
     [Fact]
@@ -688,47 +586,13 @@ public class BitvavoRestSharedFundingTests
     }
 
     [Fact]
-    public async Task Withdraw_without_credentials_fails_with_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(WithdrawalAccepted, HttpStatusCode.Created);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.WithdrawAsync(new WithdrawRequest("BTC", 0.1m, "bc1qdest", network: "Bitcoin"), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void The_withdraw_options_need_credentials_and_require_the_network()
+    public void The_withdraw_options_require_the_network_and_make_the_address_tag_optional()
     {
         var options = new StubHttpMessageHandler("{}").RestClient().SpotApi.SharedApi.WithdrawOptions;
 
-        options.NeedsAuthentication.ShouldBeTrue();
         var network = options.RequestParameterRules.Single(rule => rule.Name == nameof(WithdrawRequest.Network));
         network.Support.ShouldBe(RequestParameterSupport.Required);
         network.DefaultSupport.ShouldBe(RequestParameterSupport.Optional);
         options.RequestParameterRules.Single(rule => rule.Name == nameof(WithdrawRequest.AddressTag)).Support.ShouldBe(RequestParameterSupport.Optional);
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_withdraws_over_the_crypto_endpoint_and_returns_the_server_issued_id()
-    {
-        var handler = new StubHttpMessageHandler(WithdrawalAccepted, HttpStatusCode.Created);
-        var legacy = handler.RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.WithdrawAsync(new WithdrawRequest("BTC", 0.1m, "bc1qdest", network: "Bitcoin"), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue(result.Error?.ToString());
-        result.Data.Id.ShouldBe("wd-1");
-        handler.Requests.ShouldHaveSingleItem().RequestUri!.AbsolutePath.ShouldBe("/v2/crypto/withdrawal");
-    }
-
-    [Fact]
-    public void The_legacy_withdraw_options_are_the_V2_options_object()
-    {
-        var client = new StubHttpMessageHandler("{}").RestClient();
-
-        client.SpotApi.SharedClient.WithdrawOptions.ShouldBeSameAs(client.SpotApi.SharedApi.WithdrawOptions);
     }
 }

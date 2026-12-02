@@ -19,7 +19,14 @@ public class BitvavoSharedApiRegistrationTests
 {
     private const string SharedNamespace = "CryptoExchange.Net.SharedApis";
 
-    private sealed record ApiUnderTest(string Name, ISharedApi Api, Type LegacyAggregate, Type CapabilityAggregate);
+    /// <summary>One transport of the Shared API, with the client that exposes it.</summary>
+    /// <param name="Name">The transport, as the theory row names it.</param>
+    /// <param name="Api">The [V2] view of the Shared API.</param>
+    /// <param name="SharedClient">The [V1] view of the Shared API, as the API client exposes it.</param>
+    /// <param name="Owner">The API client that exposes both views.</param>
+    /// <param name="LegacyAggregate">The aggregate interface of the legacy [V1] interfaces.</param>
+    /// <param name="CapabilityAggregate">The aggregate interface of the [V2] capabilities.</param>
+    private sealed record ApiUnderTest(string Name, ISharedApi Api, object SharedClient, object Owner, Type LegacyAggregate, Type CapabilityAggregate);
 
     /// <summary>A [V2] capability: an interface of the Shared API that is a REST or socket capability but none of the infrastructure markers.</summary>
     private static bool IsCapabilityInterface(Type i)
@@ -29,15 +36,13 @@ public class BitvavoSharedApiRegistrationTests
     private static ApiUnderTest Rest()
     {
         var api = new StubHttpMessageHandler("[]").RestClient().SpotApi;
-        return new ApiUnderTest("REST", api.SharedApi, typeof(IBitvavoRestClientSpotApiShared), typeof(IBitvavoRestClientSpotSharedApi));
+        return new ApiUnderTest("REST", api.SharedApi, api.SharedClient, api, typeof(IBitvavoRestClientSpotApiShared), typeof(IBitvavoRestClientSpotSharedApi));
     }
 
     private static ApiUnderTest Socket()
     {
-        var client = new Bitvavo.Net.Clients.BitvavoSocketClient(
-            new Microsoft.Extensions.Logging.LoggerFactory(),
-            Microsoft.Extensions.Options.Options.Create(new Bitvavo.Net.Objects.Options.BitvavoSocketOptions()));
-        return new ApiUnderTest("Socket", client.SpotApi.SharedApi, typeof(IBitvavoSocketClientSpotApiShared), typeof(IBitvavoSocketClientSpotSharedApi));
+        var api = RecordingSocketFactory.NewClient().SpotApi;
+        return new ApiUnderTest("Socket", api.SharedApi, api.SharedClient, api, typeof(IBitvavoSocketClientSpotApiShared), typeof(IBitvavoSocketClientSpotSharedApi));
     }
 
     public static IEnumerable<object[]> Transports() => [["REST"], ["Socket"]];
@@ -102,13 +107,14 @@ public class BitvavoSharedApiRegistrationTests
         info.Capabilities.Length.ShouldBe(under.Api.Capabilities.Count);
     }
 
-    [Fact]
-    public void SharedClient_and_SharedApi_are_one_instance_and_not_the_api_client_itself()
+    [Theory]
+    [MemberData(nameof(Transports))]
+    public void SharedClient_and_SharedApi_are_one_instance_and_not_the_api_client_itself(string transport)
     {
-        var api = new StubHttpMessageHandler("[]").RestClient().SpotApi;
+        var under = Create(transport);
 
-        ((object)api.SharedClient).ShouldBeSameAs(api.SharedApi);
-        ((object)api.SharedApi).ShouldNotBeSameAs(api);
+        under.SharedClient.ShouldBeSameAs(under.Api);
+        under.Api.ShouldNotBeSameAs(under.Owner);
     }
 
     /// <summary>The default exchange parameters of one exchange are cleared without touching the defaults of another exchange in the same process.</summary>

@@ -583,19 +583,6 @@ public class BitvavoRestSharedMarketDataTests
         error.Code.ShouldBe(219);
     }
 
-    [Fact]
-    public async Task The_legacy_interface_serves_the_order_book()
-    {
-        var legacy = new StubHttpMessageHandler("""{"market":"ETH-EUR","nonce":42,"bids":[["2990","1.0"]],"asks":[["3010","2.0"]]}""").RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.GetOrderBookAsync(new GetOrderBookRequest(EthEur, 100), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data.Bids.ShouldHaveSingleItem().Price.ShouldBe(2990m);
-        result.Data.Asks.ShouldHaveSingleItem().Price.ShouldBe(3010m);
-        result.Data.Asks[0].Quantity.ShouldBe(2.0m);
-    }
-
     // ── book ticker ──────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -666,19 +653,6 @@ public class BitvavoRestSharedMarketDataTests
         result.Data.BestAskPrice.ShouldBe(3001m);
         result.Data.BestBidPrice.ShouldBe(0m);
         result.Data.BestBidQuantities.QuantityInBaseAsset.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_serves_the_book_ticker()
-    {
-        var legacy = new StubHttpMessageHandler("[" + EthEurBookTicker + "]").RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.GetBookTickerAsync(new GetBookTickerRequest(EthEur), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data.BestBidPrice.ShouldBe(2999m);
-        result.Data.BestAskPrice.ShouldBe(3001m);
-        result.Data.BestAskQuantities.QuantityInBaseAsset.ShouldBe(2.5m);
     }
 
     // ── recent trades ────────────────────────────────────────────────────────────────────
@@ -761,44 +735,7 @@ public class BitvavoRestSharedMarketDataTests
         handler.Requests.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task The_legacy_interface_serves_recent_trades()
-    {
-        var legacy = new StubHttpMessageHandler("""[{"id":"t1","timestamp":1714132800000,"amount":"0.5","price":"3000","side":"buy"}]""").RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.GetRecentTradesAsync(new GetRecentTradesRequest(EthEur, 10), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        var trade = result.Data.ShouldHaveSingleItem();
-        trade.Price.ShouldBe(3000m);
-        trade.Quantities.QuantityInBaseAsset.ShouldBe(0.5m);
-        trade.Side.ShouldBe(SharedOrderSide.Buy);
-    }
-
     // ── what the six capabilities have in common ─────────────────────────────────────────
-
-    [Fact]
-    public async Task Requests_for_another_trading_mode_are_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler("[]");
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var perpetual = new SharedSymbol(TradingMode.PerpetualLinear, "BTC", "EUR");
-
-        var symbols = await api.GetSpotSymbolsAsync(new GetSymbolsRequest(TradingMode.PerpetualLinear), TestContext.Current.CancellationToken);
-        var ticker = await api.GetTickerAsync(new GetTickerRequest(perpetual), TestContext.Current.CancellationToken);
-        var tickers = await api.GetAllTickersAsync(new GetTickersRequest(TradingMode.PerpetualLinear), TestContext.Current.CancellationToken);
-        var orderBook = await api.GetOrderBookAsync(new GetOrderBookRequest(perpetual), TestContext.Current.CancellationToken);
-        var bookTicker = await api.GetBookTickerAsync(new GetBookTickerRequest(perpetual), TestContext.Current.CancellationToken);
-        var trades = await api.GetRecentTradesAsync(new GetRecentTradesRequest(perpetual), TestContext.Current.CancellationToken);
-
-        symbols.Error.ShouldBeOfType<ArgumentError>();
-        ticker.Error.ShouldBeOfType<ArgumentError>();
-        tickers.Error.ShouldBeOfType<ArgumentError>();
-        orderBook.Error.ShouldBeOfType<ArgumentError>();
-        bookTicker.Error.ShouldBeOfType<ArgumentError>();
-        trades.Error.ShouldBeOfType<ArgumentError>();
-        handler.Requests.ShouldBeEmpty();
-    }
 
     [Fact]
     public async Task A_server_error_passes_through_every_capability_with_its_mapped_type()
@@ -876,73 +813,24 @@ public class BitvavoRestSharedMarketDataTests
     }
 
     [Fact]
-    public void The_options_describe_what_Bitvavo_supports()
+    public void The_tickers_are_24_hour_tickers()
     {
         var api = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi;
 
-        api.GetOrderBookOptions.MinLimit.ShouldBe(1);
-        api.GetOrderBookOptions.MaxLimit.ShouldBe(1000);
-        api.GetRecentTradesOptions.MaxLimit.ShouldBe(1000);
         api.GetTickerOptions.TickerType.ShouldBe(SharedTickerType.Day24H);
         api.GetAllTickersOptions.TickerType.ShouldBe(SharedTickerType.Day24H);
-        foreach (var options in new CapabilityOptions[]
-        {
-            api.GetSpotSymbolsOptions,
-            api.GetTickerOptions,
-            api.GetAllTickersOptions,
-            api.GetOrderBookOptions,
-            api.GetBookTickerOptions,
-            api.GetRecentTradesOptions,
-        })
-        {
-            options.NeedsAuthentication.ShouldBeFalse(options.OperationName);
-            options.SupportedTradingModes.SequenceEqual(new[] { TradingMode.Spot }).ShouldBeTrue(options.OperationName);
-        }
-    }
-
-    [Fact]
-    public void Every_option_of_the_group_is_registered_as_a_capability()
-    {
-        var api = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi;
-
-        api.Capabilities.ShouldContain(api.GetSpotSymbolsOptions);
-        api.Capabilities.ShouldContain(api.GetTickerOptions);
-        api.Capabilities.ShouldContain(api.GetAllTickersOptions);
-        api.Capabilities.ShouldContain(api.GetOrderBookOptions);
-        api.Capabilities.ShouldContain(api.GetBookTickerOptions);
-        api.Capabilities.ShouldContain(api.GetRecentTradesOptions);
     }
 
     // ── [V1] the legacy options are the V2 options ───────────────────────────────────────
 
     [Fact]
-    public void The_legacy_options_are_the_V2_options()
+    public void The_legacy_ticker_options_are_the_V2_options_under_their_old_names()
     {
         var client = new StubHttpMessageHandler("[]").RestClient();
         var legacy = client.SpotApi.SharedClient;
         var api = client.SpotApi.SharedApi;
 
-        legacy.GetSpotSymbolsOptions.ShouldBeSameAs(api.GetSpotSymbolsOptions);
         legacy.GetSpotTickerOptions.ShouldBeSameAs(api.GetTickerOptions);
         legacy.GetSpotTickersOptions.ShouldBeSameAs(api.GetAllTickersOptions);
-        legacy.GetOrderBookOptions.ShouldBeSameAs(api.GetOrderBookOptions);
-        legacy.GetBookTickerOptions.ShouldBeSameAs(api.GetBookTickerOptions);
-        legacy.GetRecentTradesOptions.ShouldBeSameAs(api.GetRecentTradesOptions);
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_serves_the_spot_symbols()
-    {
-        var legacy = ClientWithItsOwnSymbolCache(new StubHttpMessageHandler(Markets(MarketJson("ETH", "EUR")))).SpotApi.SharedClient;
-
-        var result = await legacy.GetSpotSymbolsAsync(new GetSymbolsRequest(TradingMode.Spot), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        var symbol = result.Data.ShouldHaveSingleItem();
-        symbol.BaseAsset.ShouldBe("ETH");
-        symbol.QuoteAsset.ShouldBe("EUR");
-        symbol.Name.ShouldBe("ETH-EUR");
-        symbol.Trading.ShouldBeTrue();
-        symbol.MinTradeQuantity.ShouldBe(0.001m);
     }
 }

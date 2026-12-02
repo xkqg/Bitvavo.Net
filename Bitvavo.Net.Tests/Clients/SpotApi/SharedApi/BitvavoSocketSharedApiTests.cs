@@ -249,15 +249,6 @@ public class BitvavoSocketSharedApiTests
     // ── the instance, V1 and V2 ──────────────────────────────────────────────────────────
 
     [Fact]
-    public void SharedClient_and_SharedApi_are_one_instance_and_not_the_api_client_itself()
-    {
-        var api = new Wire(withCredentials: false).Client.SpotApi;
-
-        api.SharedClient.ShouldBeSameAs(api.SharedApi);
-        api.SharedApi.ShouldNotBeSameAs(api);
-    }
-
-    [Fact]
     public void The_shared_api_reports_bitvavo_spot_websocket_and_has_no_balance_subscription()
     {
         var api = new Wire(withCredentials: false).Client.SpotApi.SharedApi;

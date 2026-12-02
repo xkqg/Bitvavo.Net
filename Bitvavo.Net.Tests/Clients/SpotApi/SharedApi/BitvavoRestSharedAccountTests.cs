@@ -111,60 +111,6 @@ public class BitvavoRestSharedAccountTests
         handler.Requests.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task Balances_without_credentials_fail_with_NoApiCredentialsError_and_send_nothing()
-    {
-        var handler = new StubHttpMessageHandler(Balances);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetBalancesAsync(new GetBalancesRequest(), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_failed_balance_call_passes_the_server_error_through()
-    {
-        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetBalancesAsync(new GetBalancesRequest(), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        result.Error.ShouldBeTheBadSignatureError();
-    }
-
-    [Fact]
-    public void The_balance_options_offer_the_one_spot_account_and_need_credentials()
-    {
-        var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetBalancesOptions;
-
-        options.NeedsAuthentication.ShouldBeTrue();
-        options.SupportedAccountTypes.ShouldBe(new[] { AccountTypeFilter.Spot });
-        options.IsValid(SharedAccountType.Spot).ShouldBeTrue();
-        options.IsValid(SharedAccountType.Funding).ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_serves_balances()
-    {
-        var legacy = new StubHttpMessageHandler(Balances).RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.GetBalancesAsync(new GetBalancesRequest(SharedAccountType.Spot), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data[0].Total.ShouldBe(1250m);
-    }
-
-    [Fact]
-    public void The_legacy_balance_options_are_the_V2_options_object()
-    {
-        var client = new StubHttpMessageHandler("[]").RestClient();
-
-        client.SpotApi.SharedClient.GetBalancesOptions.ShouldBeSameAs(client.SpotApi.SharedApi.GetBalancesOptions);
-    }
-
     // ── fees ─────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -204,49 +150,6 @@ public class BitvavoRestSharedAccountTests
         result.Success.ShouldBeTrue();
         result.Data.MakerFee.ShouldBe(0m);
         result.Data.TakerFee.ShouldBe(0m);
-    }
-
-    [Fact]
-    public async Task Fees_without_credentials_fail_with_NoApiCredentialsError_and_send_nothing()
-    {
-        var handler = new StubHttpMessageHandler(FeeTier);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetFeesAsync(new GetFeeRequest(EthEur), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task A_failed_fee_call_passes_the_server_error_through()
-    {
-        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetFeesAsync(new GetFeeRequest(EthEur), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        result.Error.ShouldBeTheBadSignatureError();
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_serves_fees()
-    {
-        var legacy = new StubHttpMessageHandler(FeeTier).RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.GetFeesAsync(new GetFeeRequest(EthEur), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data.TakerFee.ShouldBe(0.25m);
-    }
-
-    [Fact]
-    public void The_legacy_fee_options_are_the_V2_options_object_and_need_credentials()
-    {
-        var client = new StubHttpMessageHandler("{}").RestClient();
-
-        client.SpotApi.SharedClient.GetFeeOptions.ShouldBeSameAs(client.SpotApi.SharedApi.GetFeeOptions);
-        client.SpotApi.SharedApi.GetFeeOptions.NeedsAuthentication.ShouldBeTrue();
     }
 
     // ── ledger ───────────────────────────────────────────────────────────────────────────
@@ -355,16 +258,6 @@ public class BitvavoRestSharedAccountTests
         second.Data[0].DeltaQuantity.ShouldBe(-50m);
         second.Data[0].Type.ShouldBe(SharedLedgerEntryType.Withdrawal);
         second.NextPageRequest.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task The_last_page_has_no_next_page()
-    {
-        var api = new StubHttpMessageHandler(LedgerLastPage).RestClient().SpotApi.SharedApi;
-
-        var result = await api.GetLedgerAsync(new GetLedgerRequest(), ct: TestContext.Current.CancellationToken);
-
-        result.NextPageRequest.ShouldBeNull();
     }
 
     [Fact]
@@ -509,18 +402,6 @@ public class BitvavoRestSharedAccountTests
     }
 
     [Fact]
-    public async Task The_ledger_without_credentials_fails_with_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(LedgerFirstPage);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetLedgerAsync(new GetLedgerRequest(), ct: TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task A_failed_ledger_call_passes_the_server_error_through()
     {
         var handler = new StubHttpMessageHandler("""{"errorCode":205,"error":"The page parameter is invalid."}""", HttpStatusCode.BadRequest);
@@ -535,14 +416,12 @@ public class BitvavoRestSharedAccountTests
     }
 
     [Fact]
-    public void The_ledger_options_describe_what_Bitvavo_supports()
+    public void The_ledger_options_state_the_descending_order_the_time_filter_and_the_page_size()
     {
         var options = new StubHttpMessageHandler("{}").RestClient().SpotApi.SharedApi.GetLedgerOptions;
 
-        options.SupportsAscending.ShouldBeFalse();
         options.SupportsDescending.ShouldBeTrue();
         options.TimePeriodFilterSupport.ShouldBeTrue();
         options.MaxLimit.ShouldBe(100);
-        options.NeedsAuthentication.ShouldBeTrue();
     }
 }

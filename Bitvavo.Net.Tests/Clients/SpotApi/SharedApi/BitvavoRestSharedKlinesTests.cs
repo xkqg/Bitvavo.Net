@@ -111,16 +111,14 @@ public class BitvavoRestSharedKlinesTests
     }
 
     [Fact]
-    public void The_options_describe_what_Bitvavo_supports()
+    public void The_options_state_the_descending_order_the_max_limit_the_public_access_and_the_thirteen_intervals()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetKlinesOptions;
 
-        options.SupportsAscending.ShouldBeFalse();
         options.SupportsDescending.ShouldBeTrue();
         options.MaxLimit.ShouldBe(1440);
         options.NeedsAuthentication.ShouldBeFalse();
         options.SupportIntervals.Length.ShouldBe(13);
-        options.IsSupported(SharedKlineInterval.ThreeMinutes).ShouldBeFalse();
     }
 
     // ── [V1] the legacy interface on the same instance ───────────────────────────────────

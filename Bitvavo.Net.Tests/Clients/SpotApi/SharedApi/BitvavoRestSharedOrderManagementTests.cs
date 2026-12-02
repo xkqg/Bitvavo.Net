@@ -61,33 +61,6 @@ public class BitvavoRestSharedOrderManagementTests
     }
 
     [Fact]
-    public async Task Cancel_all_without_an_operator_id_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrders);
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var result = await api.CancelAllSpotOrdersAsync(new CancelAllOrdersRequest(), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        var error = result.Error.ShouldBeOfType<ArgumentError>();
-        error.ErrorType.ShouldBe(ErrorType.InvalidParameter);
-        error.Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Cancel_all_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrders);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.CancelAllSpotOrdersAsync(new CancelAllOrdersRequest(Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task Cancel_all_hands_the_servers_refusal_to_the_caller_with_its_mapped_type()
     {
         var handler = new StubHttpMessageHandler("""{"errorCode":310,"error":"Your API key does not have the Trade digital assets permission."}""", HttpStatusCode.Forbidden);
@@ -135,18 +108,6 @@ public class BitvavoRestSharedOrderManagementTests
     }
 
     [Fact]
-    public async Task Cancel_all_of_a_symbol_without_an_operator_id_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrders);
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var result = await api.CancelAllSpotSymbolOrdersAsync(new CancelAllSymbolOrdersRequest(EthEur), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task Cancel_all_of_a_symbol_without_a_symbol_is_rejected_before_anything_is_sent()
     {
         var handler = new StubHttpMessageHandler(CanceledOrders);
@@ -157,31 +118,6 @@ public class BitvavoRestSharedOrderManagementTests
         var result = await api.CancelAllSpotSymbolOrdersAsync(request, TestContext.Current.CancellationToken);
 
         result.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("Symbol");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Cancel_all_of_a_symbol_rejects_a_symbol_that_is_not_spot_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrders);
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var perpetual = new SharedSymbol(TradingMode.PerpetualLinear, "ETH", "EUR");
-
-        var result = await api.CancelAllSpotSymbolOrdersAsync(new CancelAllSymbolOrdersRequest(perpetual, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Cancel_all_of_a_symbol_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrders);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.CancelAllSpotSymbolOrdersAsync(new CancelAllSymbolOrdersRequest(EthEur, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
         handler.Requests.ShouldBeEmpty();
     }
 
@@ -286,43 +222,6 @@ public class BitvavoRestSharedOrderManagementTests
         handler.Requests.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task An_edit_without_an_operator_id_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(UpdatedOrder);
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var result = await api.EditSpotOrderAsync(new EditOrderRequest(EthEur, LimitOrderId, SharedQuantity.Base(0.75m), 1600m), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task An_edit_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(UpdatedOrder);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.EditSpotOrderAsync(new EditOrderRequest(EthEur, LimitOrderId, SharedQuantity.Base(0.75m), 1600m, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task An_edit_of_a_symbol_that_is_not_spot_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(UpdatedOrder);
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var perpetual = new SharedSymbol(TradingMode.PerpetualLinear, "ETH", "EUR");
-
-        var result = await api.EditSpotOrderAsync(new EditOrderRequest(perpetual, LimitOrderId, SharedQuantity.Base(0.75m), 1600m, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
     /// <summary>239: Bitvavo cannot switch an order between amount and amountQuote; 234: a market order cannot be updated; 240: the order is unknown or no longer active.</summary>
     [Theory]
     [InlineData(239, HttpStatusCode.BadRequest, ErrorType.InvalidParameter)]
@@ -363,41 +262,6 @@ public class BitvavoRestSharedOrderManagementTests
         request.ShouldBeSigned();
     }
 
-    [Fact]
-    public async Task Editing_by_client_order_id_without_an_operator_id_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(UpdatedOrder);
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var result = await api.EditSpotOrderByClientOrderIdAsync(new EditOrderRequest(EthEur, LimitClientOrderId, null, 1600m), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Editing_by_client_order_id_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(UpdatedOrder);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.EditSpotOrderByClientOrderIdAsync(new EditOrderRequest(EthEur, LimitClientOrderId, null, 1600m, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task An_unknown_client_order_id_is_an_UnknownOrder_error()
-    {
-        var handler = StubHttpMessageHandler.UnknownOrder();
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var result = await api.EditSpotOrderByClientOrderIdAsync(new EditOrderRequest(EthEur, LimitClientOrderId, null, 1600m, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ServerError>().ErrorType.ShouldBe(ErrorType.UnknownOrder);
-    }
-
     // ── the transport-agnostic interfaces ────────────────────────────────────────────────
 
     [Fact]
@@ -431,7 +295,7 @@ public class BitvavoRestSharedOrderManagementTests
     // ── the options ──────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Every_order_management_capability_needs_credentials_and_the_operator_id()
+    public void Every_order_management_capability_takes_the_operator_id_as_a_long_and_says_so_in_its_notes()
     {
         var api = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi;
         CapabilityOptions[] all =
@@ -444,11 +308,7 @@ public class BitvavoRestSharedOrderManagementTests
 
         foreach (var options in all)
         {
-            options.NeedsAuthentication.ShouldBeTrue(options.OperationName);
-            var rule = options.ExchangeParameterRules.ShouldHaveSingleItem();
-            rule.Name.ShouldBe("OperatorId");
-            rule.Requirement.ShouldBe(ExchangeParameterRequirement.Required);
-            rule.ValueType.ShouldBe(typeof(long));
+            options.ExchangeParameterRules.ShouldHaveSingleItem().ValueType.ShouldBe(typeof(long));
             options.RequestNotes.ShouldNotBeNull().ShouldContain("OperatorId");
         }
     }

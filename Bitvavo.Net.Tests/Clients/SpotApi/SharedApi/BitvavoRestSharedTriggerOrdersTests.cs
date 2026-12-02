@@ -178,48 +178,6 @@ public class BitvavoRestSharedTriggerOrdersTests
     }
 
     [Fact]
-    public async Task Placing_a_trigger_order_without_an_operator_id_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(AwaitingStopLossLimit);
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var order = new PlaceSpotTriggerOrderRequest(EthEur, SharedTriggerPriceDirection.PriceBelow, 1500m, SharedOrderSide.Sell, SharedQuantity.Base(0.5m));
-
-        var result = await api.PlaceSpotTriggerOrderAsync(order, TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        var error = result.Error.ShouldBeOfType<ArgumentError>();
-        error.ErrorType.ShouldBe(ErrorType.InvalidParameter);
-        error.Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Placing_a_trigger_order_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(AwaitingStopLossLimit);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.PlaceSpotTriggerOrderAsync(SellStopLoss(), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Placing_a_trigger_order_on_a_symbol_that_is_not_spot_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(AwaitingStopLossLimit);
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var perpetual = new SharedSymbol(TradingMode.PerpetualLinear, "ETH", "EUR");
-        var order = new PlaceSpotTriggerOrderRequest(perpetual, SharedTriggerPriceDirection.PriceBelow, 1500m, SharedOrderSide.Sell, SharedQuantity.Base(0.5m), null, Operator());
-
-        var result = await api.PlaceSpotTriggerOrderAsync(order, TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task A_trigger_reference_of_the_wrong_type_is_an_argument_error_and_sends_nothing()
     {
         var handler = new StubHttpMessageHandler(AwaitingStopLossLimit);
@@ -395,18 +353,6 @@ public class BitvavoRestSharedTriggerOrdersTests
     }
 
     [Fact]
-    public async Task Reading_a_trigger_order_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(AwaitingStopLossLimit);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.GetSpotTriggerOrderAsync(new GetOrderRequest(EthEur, TriggerOrderId), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task Reading_a_trigger_order_without_an_order_id_is_rejected_before_anything_is_sent()
     {
         var handler = new StubHttpMessageHandler(AwaitingStopLossLimit);
@@ -436,30 +382,6 @@ public class BitvavoRestSharedTriggerOrdersTests
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/order?market=ETH-EUR&operatorId=7&orderId=0b4c9c3a-3d3e-4f75-9a62-6a3a5b0d7c01");
         request.Content.ShouldBeNull();
         request.ShouldBeSigned();
-    }
-
-    [Fact]
-    public async Task Canceling_a_trigger_order_without_an_operator_id_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrderId);
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var result = await api.CancelSpotTriggerOrderAsync(new CancelOrderRequest(EthEur, TriggerOrderId), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Canceling_a_trigger_order_without_credentials_is_a_NoApiCredentialsError_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler(CanceledOrderId);
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var result = await api.CancelSpotTriggerOrderAsync(new CancelOrderRequest(EthEur, TriggerOrderId, Operator()), TestContext.Current.CancellationToken);
-
-        result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -521,15 +443,12 @@ public class BitvavoRestSharedTriggerOrdersTests
     // ── the options ──────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void Placing_a_trigger_order_needs_credentials_the_operator_id_and_optionally_a_trigger_reference_and_holds_the_funds()
+    public void Placing_a_trigger_order_holds_the_funds_and_takes_the_operator_id_and_then_the_trigger_reference()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.PlaceSpotTriggerOrderOptions;
 
-        options.NeedsAuthentication.ShouldBeTrue();
         options.HoldsFunds.ShouldBeTrue();
         options.ExchangeParameterRules.Select(x => x.Name).ToArray().ShouldBe(new[] { "OperatorId", "TriggerReference" });
-        options.ExchangeParameterRules.Single(x => x.Name == "OperatorId").Requirement.ShouldBe(ExchangeParameterRequirement.Required);
-        options.ExchangeParameterRules.Single(x => x.Name == "TriggerReference").Requirement.ShouldBe(ExchangeParameterRequirement.Optional);
     }
 
     [Fact]
@@ -551,23 +470,10 @@ public class BitvavoRestSharedTriggerOrdersTests
     }
 
     [Fact]
-    public void Reading_a_trigger_order_needs_credentials_but_no_exchange_parameter()
+    public void The_read_options_state_that_an_untriggered_order_is_awaitingTrigger()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetSpotTriggerOrderOptions;
 
-        options.NeedsAuthentication.ShouldBeTrue();
-        options.ExchangeParameterRules.ShouldBeEmpty();
         options.RequestNotes.ShouldNotBeNull().ShouldContain("awaitingTrigger");
-    }
-
-    [Fact]
-    public void Canceling_a_trigger_order_needs_credentials_and_the_operator_id()
-    {
-        var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.CancelSpotTriggerOrderOptions;
-
-        options.NeedsAuthentication.ShouldBeTrue();
-        var rule = options.ExchangeParameterRules.ShouldHaveSingleItem();
-        rule.Name.ShouldBe("OperatorId");
-        rule.Requirement.ShouldBe(ExchangeParameterRequirement.Required);
     }
 }

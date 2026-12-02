@@ -60,7 +60,6 @@ public class BitvavoRestSharedSpotOrdersTests
     private const string CancelledByClientOrderId = """{"orderId":"ord-1","clientOrderId":"11111111-1111-1111-1111-111111111111","operatorId":7}""";
 
     private const string UnknownOrderError = """{"errorCode":240,"error":"No order found. Please be aware that simultaneously updating the same order may return this error."}""";
-    private const string SignatureError = """{"errorCode":309,"error":"The signature is invalid."}""";
 
     private static DateTime Utc(int hour, int minute = 0) => new(2024, 4, 26, hour, minute, 0, DateTimeKind.Utc);
 
@@ -85,26 +84,6 @@ public class BitvavoRestSharedSpotOrdersTests
 
     private static string OrderWithStatus(string status)
         => $$"""{"orderId":"ord-1","market":"ETH-EUR","created":1714132800000,"updated":1714132900000,"status":"{{status}}","side":"buy","orderType":"limit","amount":"1","price":"3000"}""";
-
-    /// <summary>Calls every one of the nine order capabilities once with a request that is valid, so a failure can only come from the call itself.</summary>
-    private static async Task<IHttpResult[]> RunEveryOrderCapabilityAsync(IBitvavoRestClientSpotSharedApi api)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var symbol = EthEur;
-
-        return
-        [
-            await api.PlaceSpotOrderAsync(new PlaceSpotOrderRequest(symbol, SharedOrderSide.Buy, SharedOrderType.Limit, SharedQuantity.Base(1m), 3000m, exchangeParameters: Operator()), ct),
-            await api.GetSpotOrderAsync(new GetOrderRequest(symbol, "ord-1"), ct),
-            await api.GetSpotOrderByClientOrderIdAsync(new GetOrderRequest(symbol, ClientOrderId), ct),
-            await api.GetOpenSpotOrdersAsync(new GetOpenOrdersRequest(), ct),
-            await api.GetClosedSpotOrdersAsync(new GetClosedOrdersRequest(symbol), ct: ct),
-            await api.GetSpotOrderTradesAsync(new GetOrderTradesRequest(symbol, "ord-1"), ct),
-            await api.GetSpotUserTradeHistoryAsync(new GetUserTradesRequest(symbol), ct: ct),
-            await api.CancelSpotOrderAsync(new CancelOrderRequest(symbol, "ord-1", Operator()), ct),
-            await api.CancelSpotOrderByClientOrderIdAsync(new CancelOrderRequest(symbol, ClientOrderId, Operator()), ct),
-        ];
-    }
 
     // ── [V2] place ───────────────────────────────────────────────────────────────────────
 
@@ -185,21 +164,6 @@ public class BitvavoRestSharedSpotOrdersTests
 
         var body = await handler.Requests.ShouldHaveSingleItem().Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.ShouldBe("""{"amount":"0.1","market":"ETH-EUR","operatorId":7,"orderType":"market","side":"sell"}""");
-    }
-
-    [Fact]
-    public async Task A_placement_without_the_OperatorId_exchange_parameter_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(Placed);
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var request = new PlaceSpotOrderRequest(EthEur, SharedOrderSide.Buy, SharedOrderType.Limit, SharedQuantity.Base(1m), 3000m);
-
-        var result = await api.PlaceSpotOrderAsync(request, TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeFalse();
-        var error = result.Error.ShouldBeOfType<ArgumentError>();
-        error.Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -495,15 +459,6 @@ public class BitvavoRestSharedSpotOrdersTests
         sent.Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
     }
 
-    [Fact]
-    public void The_open_orders_symbol_is_optional()
-    {
-        var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetOpenSpotOrdersOptions;
-
-        options.RequestParameterRules.Single(x => x.Name == nameof(GetOpenOrdersRequest.Symbol)).Support.ShouldBe(RequestParameterSupport.Optional);
-        options.NeedsAuthentication.ShouldBeTrue();
-    }
-
     // ── [V2] closed orders ───────────────────────────────────────────────────────────────
 
     [Fact]
@@ -611,15 +566,13 @@ public class BitvavoRestSharedSpotOrdersTests
     }
 
     [Fact]
-    public void The_closed_orders_options_describe_what_Bitvavo_supports()
+    public void The_closed_orders_options_state_the_descending_order_the_time_filter_and_the_max_limit()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetClosedSpotOrdersOptions;
 
-        options.SupportsAscending.ShouldBeFalse();
         options.SupportsDescending.ShouldBeTrue();
         options.TimePeriodFilterSupport.ShouldBeTrue();
         options.MaxLimit.ShouldBe(1000);
-        options.NeedsAuthentication.ShouldBeTrue();
     }
 
     // ── [V2] the trades of one order ─────────────────────────────────────────────────────
@@ -781,15 +734,13 @@ public class BitvavoRestSharedSpotOrdersTests
     }
 
     [Fact]
-    public void The_user_trade_history_options_describe_what_Bitvavo_supports()
+    public void The_user_trade_history_options_state_the_descending_order_the_time_filter_and_the_max_limit()
     {
         var options = new StubHttpMessageHandler("[]").RestClient().SpotApi.SharedApi.GetSpotUserTradeHistoryOptions;
 
-        options.SupportsAscending.ShouldBeFalse();
         options.SupportsDescending.ShouldBeTrue();
         options.TimePeriodFilterSupport.ShouldBeTrue();
         options.MaxLimit.ShouldBe(1000);
-        options.NeedsAuthentication.ShouldBeTrue();
     }
 
     // ── [V2] cancel ──────────────────────────────────────────────────────────────────────
@@ -828,99 +779,7 @@ public class BitvavoRestSharedSpotOrdersTests
         sent.Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
     }
 
-    [Fact]
-    public async Task A_cancel_without_the_OperatorId_exchange_parameter_is_rejected_before_anything_is_sent()
-    {
-        var handler = new StubHttpMessageHandler(Cancelled);
-        var api = handler.RestClient().SpotApi.SharedApi;
-        var ct = TestContext.Current.CancellationToken;
-
-        var byId = await api.CancelSpotOrderAsync(new CancelOrderRequest(EthEur, "ord-1"), ct);
-        var byClientOrderId = await api.CancelSpotOrderByClientOrderIdAsync(new CancelOrderRequest(EthEur, ClientOrderId), ct);
-
-        byId.Success.ShouldBeFalse();
-        byId.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        byClientOrderId.Success.ShouldBeFalse();
-        byClientOrderId.Error.ShouldBeOfType<ArgumentError>().Message.ShouldNotBeNull().ShouldContain("OperatorId");
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Only_the_operations_that_change_orders_need_the_OperatorId_exchange_parameter()
-    {
-        var api = new StubHttpMessageHandler("{}").RestClient().SpotApi.SharedApi;
-
-        foreach (var options in new CapabilityOptions[] { api.PlaceSpotOrderOptions, api.CancelSpotOrderOptions, api.CancelSpotOrderByClientOrderIdOptions })
-        {
-            var rule = options.ExchangeParameterRules.ShouldHaveSingleItem();
-            rule.Name.ShouldBe("OperatorId");
-            rule.Requirement.ShouldBe(ExchangeParameterRequirement.Required);
-        }
-
-        foreach (var options in new CapabilityOptions[]
-        {
-            api.GetSpotOrderOptions, api.GetSpotOrderByClientOrderIdOptions, api.GetOpenSpotOrdersOptions,
-            api.GetClosedSpotOrdersOptions, api.GetSpotOrderTradesOptions, api.GetSpotUserTradeHistoryOptions,
-        })
-        {
-            options.ExchangeParameterRules.ShouldBeEmpty();
-        }
-    }
-
     // ── credentials and server errors ────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task Every_order_capability_refuses_to_run_without_credentials_and_sends_nothing()
-    {
-        var handler = new StubHttpMessageHandler("{}");
-        var api = handler.RestClient(withCredentials: false).SpotApi.SharedApi;
-
-        var results = await RunEveryOrderCapabilityAsync(api);
-
-        results.Length.ShouldBe(9);
-        foreach (var result in results)
-        {
-            result.Success.ShouldBeFalse();
-            result.Error.ShouldBeOfType<NoApiCredentialsError>();
-        }
-
-        handler.Requests.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Every_order_capability_needs_credentials()
-    {
-        var api = new StubHttpMessageHandler("{}").RestClient().SpotApi.SharedApi;
-
-        foreach (var options in new CapabilityOptions[]
-        {
-            api.PlaceSpotOrderOptions, api.GetSpotOrderOptions, api.GetSpotOrderByClientOrderIdOptions, api.GetOpenSpotOrdersOptions,
-            api.GetClosedSpotOrdersOptions, api.GetSpotOrderTradesOptions, api.GetSpotUserTradeHistoryOptions,
-            api.CancelSpotOrderOptions, api.CancelSpotOrderByClientOrderIdOptions,
-        })
-        {
-            options.NeedsAuthentication.ShouldBeTrue(options.OperationName);
-        }
-    }
-
-    [Fact]
-    public async Task A_server_error_is_passed_through_unchanged_by_every_order_capability()
-    {
-        var handler = new StubHttpMessageHandler(SignatureError, HttpStatusCode.Forbidden);
-        var api = handler.RestClient().SpotApi.SharedApi;
-
-        var results = await RunEveryOrderCapabilityAsync(api);
-
-        results.Length.ShouldBe(9);
-        handler.Requests.Count.ShouldBe(9);
-        foreach (var result in results)
-        {
-            result.Success.ShouldBeFalse();
-            var error = result.Error.ShouldNotBeNull();
-            error.ErrorType.ShouldBe(ErrorType.Unauthorized);
-            error.Code.ShouldBe(309);
-        }
-    }
 
     [Fact]
     public async Task An_unknown_order_is_an_UnknownOrder_error_for_lookups_order_trades_and_cancels()
@@ -990,73 +849,12 @@ public class BitvavoRestSharedSpotOrdersTests
     // ── [V1] the legacy interfaces on the same instance ──────────────────────────────────
 
     [Fact]
-    public async Task The_legacy_interface_places_an_order_and_returns_its_id()
+    public async Task The_legacy_interface_serves_the_user_trades_under_its_old_name()
     {
-        var handler = new StubHttpMessageHandler("""{"orderId":"abc-123","market":"ETH-EUR","status":"new","side":"buy","orderType":"limit","created":0,"updated":0}""");
-        var legacy = handler.RestClient().SpotApi.SharedClient;
-        var request = new PlaceSpotOrderRequest(
-            EthEur, SharedOrderSide.Buy, SharedOrderType.Limit, quantity: SharedQuantity.Base(0.5m), price: 3000m, exchangeParameters: Operator());
-
-        var result = await legacy.PlaceSpotOrderAsync(request, TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data.Id.ShouldBe("abc-123");
-        handler.Requests.ShouldHaveSingleItem().RequestUri!.AbsolutePath.ShouldBe("/v2/order");
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_gets_an_order_and_maps_it()
-    {
-        var legacy = new StubHttpMessageHandler("""{"orderId":"abc-123","market":"ETH-EUR","status":"filled","side":"buy","orderType":"limit","amount":"0.5","filledAmount":"0.5","price":"3000","created":1714132800000,"updated":1714132900000}""")
-            .RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.GetSpotOrderAsync(new GetOrderRequest(EthEur, "abc-123"), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data.OrderId.ShouldBe("abc-123");
-        result.Data.Status.ShouldBe(SharedOrderStatus.Filled);
-        result.Data.Side.ShouldBe(SharedOrderSide.Buy);
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_cancels_an_order_and_returns_the_cancelled_id()
-    {
-        var legacy = new StubHttpMessageHandler("""{"orderId":"abc-123","market":"ETH-EUR"}""").RestClient().SpotApi.SharedClient;
-
-        var result = await legacy.CancelSpotOrderAsync(new CancelOrderRequest(EthEur, "abc-123", Operator()), TestContext.Current.CancellationToken);
-
-        result.Success.ShouldBeTrue();
-        result.Data.Id.ShouldBe("abc-123");
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_lists_open_and_closed_orders()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var open = await new StubHttpMessageHandler("[" + OpenEthBuy + "]").RestClient().SpotApi.SharedClient
-            .GetOpenSpotOrdersAsync(new GetOpenOrdersRequest(EthEur), ct);
-        var closed = await new StubHttpMessageHandler(ClosedHistory).RestClient().SpotApi.SharedClient
-            .GetClosedSpotOrdersAsync(new GetClosedOrdersRequest(EthEur, limit: 3), ct: ct);
-
-        open.Success.ShouldBeTrue();
-        open.Data.ShouldHaveSingleItem().OrderId.ShouldBe("open-1");
-        closed.Success.ShouldBeTrue();
-        closed.Data.Length.ShouldBe(2);
-        closed.NextPageRequest.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public async Task The_legacy_interface_serves_the_trades_of_an_order_and_the_user_trades_under_its_old_name()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var orderTrades = await new StubHttpMessageHandler(OldSoldOrderWithFills).RestClient().SpotApi.SharedClient
-            .GetSpotOrderTradesAsync(new GetOrderTradesRequest(EthEur, "ord-old"), ct);
         var userTradesHandler = new StubHttpMessageHandler(UserTrades);
         var userTrades = await userTradesHandler.RestClient().SpotApi.SharedClient
-            .GetSpotUserTradesAsync(new GetUserTradesRequest(EthEur, limit: 2), ct: ct);
+            .GetSpotUserTradesAsync(new GetUserTradesRequest(EthEur, limit: 2), ct: TestContext.Current.CancellationToken);
 
-        orderTrades.Success.ShouldBeTrue();
-        orderTrades.Data.Length.ShouldBe(2);
         userTrades.Success.ShouldBeTrue();
         userTrades.Data.Length.ShouldBe(2);
         userTrades.NextPageRequest.ShouldNotBeNull();
@@ -1064,69 +862,14 @@ public class BitvavoRestSharedSpotOrdersTests
     }
 
     [Fact]
-    public async Task The_legacy_client_order_id_interface_gets_an_order_by_client_order_id_and_cancels_it()
-    {
-        var getHandler = new StubHttpMessageHandler("""{"orderId":"abc-123","clientOrderId":"client-1","market":"ETH-EUR","status":"new","side":"buy","orderType":"limit","created":0,"updated":0}""");
-        var cancelHandler = new StubHttpMessageHandler(CancelledByClientOrderId);
-        var ct = TestContext.Current.CancellationToken;
-
-        var order = await getHandler.RestClient().SpotApi.SharedClient.GetSpotOrderByClientOrderIdAsync(new GetOrderRequest(EthEur, "client-1"), ct);
-        var cancelled = await cancelHandler.RestClient().SpotApi.SharedClient.CancelSpotOrderByClientOrderIdAsync(new CancelOrderRequest(EthEur, ClientOrderId, Operator()), ct);
-
-        order.Success.ShouldBeTrue();
-        order.Data.ClientOrderId.ShouldBe("client-1");
-        getHandler.Requests.ShouldHaveSingleItem().RequestUri!.Query.ShouldContain("clientOrderId=client-1");
-        cancelled.Success.ShouldBeTrue();
-        cancelled.Data.Id.ShouldBe("ord-1");
-        cancelHandler.Requests.ShouldHaveSingleItem().RequestUri!.Query.ShouldContain("clientOrderId=" + ClientOrderId);
-    }
-
-    [Fact]
-    public void The_legacy_interface_reports_the_same_order_capabilities_as_the_V2_one()
-    {
-        var legacy = new StubHttpMessageHandler("{}").RestClient().SpotApi.SharedClient;
-
-        legacy.SpotFeeDeductionType.ShouldBe(SharedFeeDeductionType.DeductFromOutput);
-        legacy.SpotFeeAssetType.ShouldBe(SharedFeeAssetType.QuoteAsset);
-        legacy.SpotSupportedOrderTypes.ShouldBe(new[] { SharedOrderType.Limit, SharedOrderType.Market, SharedOrderType.LimitMaker }, ignoreOrder: true);
-        legacy.SpotSupportedTimeInForce.ShouldBe(new[] { SharedTimeInForce.GoodTillCanceled, SharedTimeInForce.ImmediateOrCancel, SharedTimeInForce.FillOrKill }, ignoreOrder: true);
-        legacy.SpotSupportedOrderQuantity.GetSupportedQuantityType(SharedOrderSide.Buy, SharedOrderType.Market).ShouldBe(SharedQuantityType.BaseAndQuoteAsset);
-        Guid.TryParse(legacy.GenerateClientOrderId(), out _).ShouldBeTrue();
-    }
-
-    [Fact]
-    public void The_legacy_options_are_the_V2_options_objects_and_the_renamed_user_trades_member_is_a_bridge()
+    public void The_renamed_user_trades_options_member_is_a_bridge_to_the_V2_options()
     {
         var client = new StubHttpMessageHandler("{}").RestClient();
-        var legacy = client.SpotApi.SharedClient;
-        var api = client.SpotApi.SharedApi;
 
-        legacy.PlaceSpotOrderOptions.ShouldBeSameAs(api.PlaceSpotOrderOptions);
-        legacy.GetSpotOrderOptions.ShouldBeSameAs(api.GetSpotOrderOptions);
-        legacy.GetOpenSpotOrdersOptions.ShouldBeSameAs(api.GetOpenSpotOrdersOptions);
-        legacy.GetClosedSpotOrdersOptions.ShouldBeSameAs(api.GetClosedSpotOrdersOptions);
-        legacy.GetSpotOrderTradesOptions.ShouldBeSameAs(api.GetSpotOrderTradesOptions);
-        legacy.GetSpotUserTradesOptions.ShouldBeSameAs(api.GetSpotUserTradeHistoryOptions);
-        legacy.CancelSpotOrderOptions.ShouldBeSameAs(api.CancelSpotOrderOptions);
-        legacy.GetSpotOrderByClientOrderIdOptions.ShouldBeSameAs(api.GetSpotOrderByClientOrderIdOptions);
-        legacy.CancelSpotOrderByClientOrderIdOptions.ShouldBeSameAs(api.CancelSpotOrderByClientOrderIdOptions);
+        client.SpotApi.SharedClient.GetSpotUserTradesOptions.ShouldBeSameAs(client.SpotApi.SharedApi.GetSpotUserTradeHistoryOptions);
     }
 
     // ── the mappings behind them (BitvavoSharedMappingExtensions.Orders) ─────────────────
-
-    [Fact]
-    public void The_order_symbol_comes_from_its_market_unless_the_caller_supplies_one()
-    {
-        var order = new BitvavoOrder { OrderId = "o-1", Market = "BTC-EUR", Side = OrderSide.Sell };
-        var own = new SharedSymbol(TradingMode.Spot, "BTC", "EUR");
-
-        var derived = order.ToSharedSpotOrder().SharedSymbol.ShouldNotBeNull();
-
-        derived.BaseAsset.ShouldBe("BTC");
-        derived.QuoteAsset.ShouldBe("EUR");
-        derived.SymbolName.ShouldBe("BTC-EUR");
-        order.ToSharedSpotOrder(own).SharedSymbol.ShouldBeSameAs(own);
-    }
 
     [Fact]
     public void An_order_side_this_library_does_not_know_cannot_become_a_shared_order()

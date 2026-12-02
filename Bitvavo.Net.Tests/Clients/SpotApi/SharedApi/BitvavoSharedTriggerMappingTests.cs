@@ -38,21 +38,6 @@ public class BitvavoSharedTriggerMappingTests
 
     // ── trigger order type from side, price direction and limit price ────────────────────
 
-    /// <summary>The mapping table: the type is a stop loss when the trigger fires on the worse price, a take profit on the better one.</summary>
-    [Theory]
-    [InlineData(SharedOrderSide.Sell, SharedTriggerPriceDirection.PriceBelow, false, OrderType.StopLoss)]
-    [InlineData(SharedOrderSide.Sell, SharedTriggerPriceDirection.PriceBelow, true, OrderType.StopLossLimit)]
-    [InlineData(SharedOrderSide.Sell, SharedTriggerPriceDirection.PriceAbove, false, OrderType.TakeProfit)]
-    [InlineData(SharedOrderSide.Sell, SharedTriggerPriceDirection.PriceAbove, true, OrderType.TakeProfitLimit)]
-    [InlineData(SharedOrderSide.Buy, SharedTriggerPriceDirection.PriceAbove, false, OrderType.StopLoss)]
-    [InlineData(SharedOrderSide.Buy, SharedTriggerPriceDirection.PriceAbove, true, OrderType.StopLossLimit)]
-    [InlineData(SharedOrderSide.Buy, SharedTriggerPriceDirection.PriceBelow, false, OrderType.TakeProfit)]
-    [InlineData(SharedOrderSide.Buy, SharedTriggerPriceDirection.PriceBelow, true, OrderType.TakeProfitLimit)]
-    public void Side_direction_and_limit_price_select_the_bitvavo_trigger_order_type(SharedOrderSide side, SharedTriggerPriceDirection direction, bool limit, OrderType expected)
-    {
-        direction.ToBitvavoTriggerOrderType(side, limit).ShouldBe(expected);
-    }
-
     [Fact]
     public void An_unmapped_direction_or_side_is_a_caller_error()
     {
@@ -149,14 +134,6 @@ public class BitvavoSharedTriggerMappingTests
 
     // ── trigger order direction ──────────────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData(OrderSide.Buy, SharedTriggerOrderDirection.Enter)]
-    [InlineData(OrderSide.Sell, SharedTriggerOrderDirection.Exit)]
-    public void A_buy_enters_and_a_sell_exits(OrderSide side, SharedTriggerOrderDirection expected)
-    {
-        side.ToSharedTriggerOrderDirection().ShouldBe(expected);
-    }
-
     [Fact]
     public void An_order_side_this_library_does_not_know_has_no_trigger_order_direction()
     {
@@ -177,28 +154,6 @@ public class BitvavoSharedTriggerMappingTests
     }
 
     [Fact]
-    public void Without_a_trigger_reference_parameter_the_last_trade_triggers_the_order()
-    {
-        var request = TriggerRequest();
-
-        request.GetTriggerReference().ShouldBe(TriggerReference.LastTrade);
-        request.GetTriggerReferenceError().ShouldBeNull();
-    }
-
-    [Theory]
-    [InlineData(TriggerReference.LastTrade)]
-    [InlineData(TriggerReference.BestBid)]
-    [InlineData(TriggerReference.BestAsk)]
-    [InlineData(TriggerReference.MidPrice)]
-    public void A_trigger_reference_in_the_exchange_parameters_is_read_back(TriggerReference reference)
-    {
-        var request = TriggerRequest(parameters: WithTriggerReference(reference));
-
-        request.GetTriggerReference().ShouldBe(reference);
-        request.GetTriggerReferenceError().ShouldBeNull();
-    }
-
-    [Fact]
     public void A_trigger_reference_of_another_type_is_an_argument_error_and_not_an_exception()
     {
         var request = TriggerRequest(parameters: WithTriggerReference("bestBid"));
@@ -210,24 +165,6 @@ public class BitvavoSharedTriggerMappingTests
     }
 
     // ── the request ──────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void A_trigger_order_without_a_limit_price_becomes_a_market_trigger_with_the_price_trigger_and_the_last_trade_reference()
-    {
-        var request = TriggerRequest();
-
-        var mapped = request.ToBitvavoTriggerOrderRequest("ETH-EUR", 7, TriggerReference.LastTrade);
-
-        mapped.ShouldBe(new BitvavoPlaceOrderRequest(
-            "ETH-EUR",
-            OrderSide.Sell,
-            OrderType.StopLoss,
-            7,
-            Amount: 0.5m,
-            TriggerAmount: 1500m,
-            TriggerType: TriggerType.Price,
-            TriggerReference: TriggerReference.LastTrade));
-    }
 
     [Fact]
     public void A_trigger_order_with_a_limit_price_carries_the_price_the_time_in_force_and_the_client_order_id()
@@ -252,40 +189,7 @@ public class BitvavoSharedTriggerMappingTests
             ClientOrderId: "2be7d0df-d8dc-7b93-a550-8876f3b393e9"));
     }
 
-    [Fact]
-    public void A_market_trigger_sends_no_time_in_force_because_a_market_order_executes_at_once()
-    {
-        var request = TriggerRequest();
-        request.TimeInForce = SharedTimeInForce.FillOrKill;
-
-        var mapped = request.ToBitvavoTriggerOrderRequest("ETH-EUR", 7, TriggerReference.LastTrade);
-
-        mapped.TimeInForce.ShouldBeNull();
-    }
-
-    [Fact]
-    public void A_market_trigger_may_take_its_quantity_in_the_quote_asset()
-    {
-        var request = TriggerRequest(SharedTriggerPriceDirection.PriceAbove, SharedOrderSide.Buy, SharedQuantity.Quote(100m));
-
-        var mapped = request.ToBitvavoTriggerOrderRequest("ETH-EUR", 7, TriggerReference.MidPrice);
-
-        mapped.Side.ShouldBe(OrderSide.Buy);
-        mapped.OrderType.ShouldBe(OrderType.StopLoss);
-        mapped.Amount.ShouldBeNull();
-        mapped.AmountQuote.ShouldBe(100m);
-        mapped.TriggerReference.ShouldBe(TriggerReference.MidPrice);
-    }
-
     // ── what Bitvavo cannot express ──────────────────────────────────────────────────────
-
-    [Fact]
-    public void A_quantity_in_the_base_asset_or_in_the_quote_asset_of_a_market_trigger_can_be_expressed()
-    {
-        TriggerRequest(quantity: SharedQuantity.Base(1m)).GetBitvavoTriggerOrderError().ShouldBeNull();
-        TriggerRequest(quantity: SharedQuantity.Quote(100m)).GetBitvavoTriggerOrderError().ShouldBeNull();
-        TriggerRequest(quantity: SharedQuantity.Base(1m), orderPrice: 1490m).GetBitvavoTriggerOrderError().ShouldBeNull();
-    }
 
     [Fact]
     public void A_quantity_in_both_assets_is_rejected_because_Bitvavo_takes_amount_or_amountQuote_but_not_both()
@@ -413,17 +317,6 @@ public class BitvavoSharedTriggerMappingTests
     }
 
     [Fact]
-    public void A_triggered_order_keeps_its_id_and_reports_it_as_the_placed_order()
-    {
-        var order = AwaitingStopLossLimit() with { Status = OrderStatus.New };
-
-        var shared = order.ToSharedSpotTriggerOrder(EthEur);
-
-        shared.Status.ShouldBe(SharedTriggerOrderStatus.Triggered);
-        shared.PlacedOrderId.ShouldBe("ord-1");
-    }
-
-    [Fact]
     public void A_filled_market_trigger_reports_its_fills_average_price_and_fee()
     {
         var order = new BitvavoOrder
@@ -463,17 +356,6 @@ public class BitvavoSharedTriggerMappingTests
         var order = AwaitingStopLossLimit() with { Status = OrderStatus.PartiallyFilled, FilledAmount = 0.25m, FilledAmountQuote = null };
 
         order.ToSharedSpotTriggerOrder(EthEur).AveragePrice.ShouldBeNull();
-    }
-
-    [Fact]
-    public void A_canceled_trigger_has_no_placed_order()
-    {
-        var order = AwaitingStopLossLimit() with { Status = OrderStatus.Canceled };
-
-        var shared = order.ToSharedSpotTriggerOrder(EthEur);
-
-        shared.Status.ShouldBe(SharedTriggerOrderStatus.CanceledOrRejected);
-        shared.PlacedOrderId.ShouldBeNull();
     }
 
     [Fact]

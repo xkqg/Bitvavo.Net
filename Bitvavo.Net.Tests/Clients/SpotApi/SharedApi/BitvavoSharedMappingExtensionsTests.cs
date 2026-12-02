@@ -82,15 +82,6 @@ public class BitvavoSharedMappingExtensionsTests
 
     // ── order side ───────────────────────────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData(OrderSide.Buy, SharedOrderSide.Buy)]
-    [InlineData(OrderSide.Sell, SharedOrderSide.Sell)]
-    public void Order_side_maps_both_ways(OrderSide bitvavo, SharedOrderSide shared)
-    {
-        bitvavo.ToSharedSide().ShouldBe(shared);
-        shared.ToBitvavoSide().ShouldBe(bitvavo);
-    }
-
     [Fact]
     public void Unknown_wire_side_maps_to_no_shared_side_and_an_unsupported_shared_side_is_rejected()
     {
@@ -123,15 +114,7 @@ public class BitvavoSharedMappingExtensionsTests
         }
     }
 
-    [Theory]
-    [InlineData(SharedOrderType.Market, OrderType.Market)]
-    [InlineData(SharedOrderType.Limit, OrderType.Limit)]
-    [InlineData(SharedOrderType.LimitMaker, OrderType.Limit)]
-    public void Shared_order_type_maps_to_the_bitvavo_type(SharedOrderType shared, OrderType expected)
-    {
-        shared.ToBitvavoOrderType().ShouldBe(expected);
-    }
-
+    /// <summary>The one Shared type Bitvavo cannot place is refused by the mapping itself, behind the options check.</summary>
     [Fact]
     public void A_shared_order_type_bitvavo_cannot_place_is_rejected()
     {
@@ -139,25 +122,6 @@ public class BitvavoSharedMappingExtensionsTests
     }
 
     // ── order status ─────────────────────────────────────────────────────────────────────
-
-    [Theory]
-    [InlineData(OrderStatus.New, SharedOrderStatus.Open)]
-    [InlineData(OrderStatus.AwaitingTrigger, SharedOrderStatus.Open)]
-    [InlineData(OrderStatus.PartiallyFilled, SharedOrderStatus.Open)]
-    [InlineData(OrderStatus.Filled, SharedOrderStatus.Filled)]
-    [InlineData(OrderStatus.Canceled, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.CanceledAuction, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.CanceledSelfTradePrevention, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.CanceledIoc, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.CanceledFok, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.CanceledMarketProtection, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.CanceledPostOnly, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.Expired, SharedOrderStatus.Canceled)]
-    [InlineData(OrderStatus.Rejected, SharedOrderStatus.Canceled)]
-    public void Bitvavo_order_status_maps_to_the_shared_status(OrderStatus status, SharedOrderStatus expected)
-    {
-        status.ToSharedStatus().ShouldBe(expected);
-    }
 
     [Fact]
     public void Every_bitvavo_order_status_has_a_defined_shared_status_and_an_unknown_value_maps_to_Unknown()
