@@ -34,19 +34,6 @@ public class BitvavoCredentialRotationTests
     }
 
     [Fact]
-    public async Task The_socket_client_interface_changes_the_key_of_new_private_subscriptions()
-    {
-        var (client, factory) = RecordingSocketFactory.Create("key-a");
-        IBitvavoSocketClient socketClient = client;
-
-        await socketClient.SpotApi.Account.SubscribeToOrderUpdatesAsync(["BTC-EUR"], _ => { }, TestContext.Current.CancellationToken);
-        socketClient.SetApiCredentials(new BitvavoCredentials("key-b", "secret-b"));
-        await socketClient.SpotApi.Account.SubscribeToOrderUpdatesAsync(["ETH-EUR"], _ => { }, TestContext.Current.CancellationToken);
-
-        factory.Connections.Select(c => c.AuthenticatedKeys.Single()).ShouldBe(["key-a", "key-b"]);
-    }
-
-    [Fact]
     public async Task SetApiCredentials_signs_the_next_rest_request_with_the_new_key()
     {
         var handler = new StubHttpMessageHandler("[]");
@@ -59,10 +46,12 @@ public class BitvavoCredentialRotationTests
         handler.Requests.Select(r => r.Headers.GetValues("Bitvavo-Access-Key").Single()).ShouldBe(["test-key", "key-b"]);
     }
 
+    /// <summary>The credentials are changed through the interface a container hands out, as on every CryptoExchange.Net client.</summary>
     [Fact]
     public async Task SetApiCredentials_new_private_subscription_authenticates_with_the_new_key()
     {
-        var (client, factory) = RecordingSocketFactory.Create("key-a");
+        var (concrete, factory) = RecordingSocketFactory.Create("key-a");
+        IBitvavoSocketClient client = concrete;
 
         var first = await client.SpotApi.Account.SubscribeToOrderUpdatesAsync(["BTC-EUR"], _ => { }, TestContext.Current.CancellationToken);
         client.SetApiCredentials(new BitvavoCredentials("key-b", "secret-b"));

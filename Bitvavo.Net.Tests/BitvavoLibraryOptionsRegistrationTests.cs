@@ -1,5 +1,6 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
+using System.Diagnostics;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Extensions;
@@ -297,11 +298,26 @@ public class BitvavoLibraryOptionsRegistrationTests
         provider.GetRequiredService<IBitvavoRestClient>().ShouldNotBeNull();
     }
 
-    /// <summary>The typed HTTP client of the library-options overload enforces the timeout like the legacy one: same registration path.</summary>
-    [Fact]
-    public async Task Di_rest_client_timeout_equals_RequestTimeout_for_the_library_options_overload()
+    private static IServiceCollection RegisterWithRequestTimeout(IServiceCollection services, OverloadKind kind) => kind switch
     {
-        var services = new ServiceCollection().AddBitvavo((BitvavoOptions o) => o.Rest.RequestTimeout = TimeSpan.FromMilliseconds(250));
+        OverloadKind.LegacyDelegates => services.AddBitvavo(restOptionsDelegate: o => o.RequestTimeout = TimeSpan.FromMilliseconds(250)),
+        OverloadKind.LibraryOptionsDelegate => services.AddBitvavo((BitvavoOptions o) => o.Rest.RequestTimeout = TimeSpan.FromMilliseconds(250)),
+        OverloadKind.Configuration => services.AddBitvavo(TestConfiguration.From(new Dictionary<string, string?> { ["Rest:RequestTimeout"] = "00:00:00.250" })),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>
+    /// The factory-made default <c>HttpClient</c> waits 100 s and ignores the library's connection settings; the typed client
+    /// must enforce <see cref="BitvavoRestOptions.RequestTimeout"/> whichever overload set it. The wire is the test seam: a
+    /// transport that never answers.
+    /// </summary>
+    [Theory]
+    [InlineData(OverloadKind.LegacyDelegates)]
+    [InlineData(OverloadKind.LibraryOptionsDelegate)]
+    [InlineData(OverloadKind.Configuration)]
+    public async Task Di_rest_client_timeout_equals_RequestTimeout(OverloadKind kind)
+    {
+        var services = RegisterWithRequestTimeout(new ServiceCollection(), kind);
         services.ConfigureHttpClientDefaults(builder => builder.ConfigurePrimaryHttpMessageHandler(() => new HangingHttpMessageHandler()));
         services.AddHttpClient(typeof(IBitvavoRestClient).Name).ConfigurePrimaryHttpMessageHandler(() => new HangingHttpMessageHandler());
         using var provider = services.BuildServiceProvider();
@@ -309,11 +325,11 @@ public class BitvavoLibraryOptionsRegistrationTests
         using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         guard.CancelAfter(TimeSpan.FromSeconds(5));
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var watch = Stopwatch.StartNew();
         var result = await client.SpotApi.ExchangeData.GetServerTimeAsync(guard.Token);
         watch.Stop();
 
         result.Success.ShouldBeFalse();
-        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(3));
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(3), "the 250 ms request timeout must end the call, not the 5 s guard");
     }
 }

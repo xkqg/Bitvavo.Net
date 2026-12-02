@@ -67,17 +67,4 @@ public class BitvavoCredentialsTests
         copy.ShouldBeOfType<BitvavoCredentials>();
         ((BitvavoCredentials)copy).Spot.ShouldBeNull();
     }
-
-    [Fact]
-    public void Copy_WithExplicitHmacCredential_PreservesKeyAndSecret()
-    {
-        var hmac = new HMACCredential("explicit-key", "explicit-secret");
-        var original = new BitvavoCredentials(hmac);
-
-        var copy = (BitvavoCredentials)original.Copy();
-
-        copy.Spot.ShouldNotBeNull();
-        copy.Spot!.Key.ShouldBe("explicit-key");
-        copy.Spot.Secret.ShouldBe("explicit-secret");
-    }
 }

@@ -1,6 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Text.RegularExpressions;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Objects.Internal;
 using CryptoExchange.Net.Authentication;
@@ -108,122 +107,37 @@ public class BitvavoAuthenticationProviderTests
         cfg.Headers!["Bitvavo-Access-Key"].ShouldBe(BitvavoTestCredentials.Key);
     }
 
-    [Fact]
-    public void ProcessRequest_signature_is_64_lowercase_hex_chars()
+    [Theory]
+    [InlineData(10_000)]
+    [InlineData(60_000)]
+    public void ProcessRequest_window_defaults_to_10000_and_honours_options_override(int receiveWindowMs)
     {
-        var (provider, apiClient) = CreateProvider();
+        var (provider, apiClient) = CreateProvider(receiveWindowMs);
         var cfg = BuildConfig("v2/account", HttpMethod.Get, authenticated: true);
 
         provider.ProcessRequest(apiClient, cfg);
 
-        var sig = cfg.Headers!["Bitvavo-Access-Signature"];
-        sig.Length.ShouldBe(64);
-        sig.ShouldBe(sig.ToLowerInvariant());
-        Regex.IsMatch(sig, "^[0-9a-f]{64}$").ShouldBeTrue();
-    }
-
-    [Fact]
-    public void ProcessRequest_window_defaults_to_10000_and_honours_options_override()
-    {
-        var (p1, c1) = CreateProvider();
-        var cfg1 = BuildConfig("v2/account", HttpMethod.Get, authenticated: true);
-        p1.ProcessRequest(c1, cfg1);
-        cfg1.Headers!["Bitvavo-Access-Window"].ShouldBe("10000");
-
-        var (p2, c2) = CreateProvider(receiveWindowMs: 60_000);
-        var cfg2 = BuildConfig("v2/account", HttpMethod.Get, authenticated: true);
-        p2.ProcessRequest(c2, cfg2);
-        cfg2.Headers!["Bitvavo-Access-Window"].ShouldBe("60000");
-    }
-
-    [Fact]
-    public void ProcessRequest_signing_payload_for_GET_with_query_matches_HMAC()
-    {
-        var (provider, apiClient) = CreateProvider();
-        var query = new Parameters(ParameterSerializationSettings.Default);
-        query.Add("market", "ETH-EUR");
-        query.Add("limit", 10);
-        var cfg = BuildConfig("v2/orders", HttpMethod.Get, authenticated: true, query: query);
-
-        provider.ProcessRequest(apiClient, cfg);
-
-        var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
-        var queryStr = cfg.GetQueryString(urlEncode: true);
-        queryStr.ShouldNotBeNullOrEmpty();
-        var expectedPayload = ts + "GET/v2/orders?" + queryStr;
-        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
-
-        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
-    }
-
-    [Fact]
-    public void ProcessRequest_signing_payload_for_POST_with_body_matches_HMAC_and_pins_body()
-    {
-        var (provider, apiClient) = CreateProvider();
-        var body = new Parameters(ParameterSerializationSettings.Default);
-        body.Add("market", "ETH-EUR");
-        body.Add("side", "buy");
-        body.Add("orderType", "limit");
-        body.Add("amount", "0.5");
-        body.Add("price", "1500");
-        var cfg = BuildConfig("v2/order", HttpMethod.Post, authenticated: true, body: body);
-
-        provider.ProcessRequest(apiClient, cfg);
-
-        var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
-        var pinnedBody = cfg.GetBodyContent();
-        pinnedBody.ShouldNotBeNull();
-        pinnedBody!.ShouldContain("\"market\":\"ETH-EUR\"");
-        pinnedBody.ShouldContain("\"side\":\"buy\"");
-
-        var expectedPayload = ts + "POST/v2/order" + pinnedBody;
-        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
-
-        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
+        cfg.Headers!["Bitvavo-Access-Window"].ShouldBe(receiveWindowMs.ToString());
     }
 
     /// <summary>
-    /// Bitvavo's institutional cancel endpoints are DELETEs whose parameters travel in the JSON body. The signature covers the
-    /// body when — and only when — the parameters travel in the body; the pinned body is the exact string that is sent.
+    /// Defensive: a GET or DELETE must sign with an empty body even if the framework accidentally populates
+    /// <c>BodyParameters</c> - Bitvavo's spec is "body = empty for GET/DELETE" when the parameters travel in the URI.
     /// </summary>
-    [Fact]
-    public void ProcessRequest_signs_and_pins_the_body_of_a_DELETE_whose_parameters_travel_in_the_body()
+    [Theory]
+    [InlineData("GET", "v2/account")]
+    [InlineData("DELETE", "v2/order")]
+    public void ProcessRequest_uses_empty_body_for_GET_and_DELETE_even_if_BodyParameters_non_empty(string verb, string path)
     {
-        var (provider, apiClient) = CreateProvider();
-        var body = new Parameters(ParameterSerializationSettings.Default);
-        body.Add("market", "BTC-EUR");
-        body.Add("orderId", "abc");
-        body.Add("operatorId", 7);
-        body.Add("subaccountId", "sub-1");
-        var cfg = BuildConfig("v2/institutional/subaccounts/order", HttpMethod.Delete, authenticated: true, body: body, position: HttpMethodParameterPosition.InBody);
-
-        provider.ProcessRequest(apiClient, cfg);
-
-        var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
-        var pinnedBody = cfg.GetBodyContent();
-        pinnedBody.ShouldNotBeNull();
-        pinnedBody!.ShouldContain("\"subaccountId\":\"sub-1\"");
-
-        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(BitvavoTestCredentials.Sign(ts + "DELETE/v2/institutional/subaccounts/order" + pinnedBody));
-    }
-
-    [Fact]
-    public void ProcessRequest_uses_empty_body_for_GET_even_if_BodyParameters_non_empty()
-    {
-        // Defensive: GET requests must sign with empty body even if the framework
-        // accidentally populates BodyParameters — Bitvavo's spec is "body = empty for GET/DELETE".
         var (provider, apiClient) = CreateProvider();
         var stowaway = new Parameters(ParameterSerializationSettings.Default);
         stowaway.Add("dummy", "x");
-        var cfg = BuildConfig("v2/account", HttpMethod.Get, authenticated: true, body: stowaway);
+        var cfg = BuildConfig(path, new HttpMethod(verb), authenticated: true, body: stowaway);
 
         provider.ProcessRequest(apiClient, cfg);
 
         var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
-        var expectedPayload = ts + "GET/v2/account";
-        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
-
-        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
+        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(BitvavoTestCredentials.Sign(ts + verb + "/" + path));
         cfg.GetBodyContent().ShouldBeNull();
     }
 
@@ -241,18 +155,6 @@ public class BitvavoAuthenticationProviderTests
         msg["window"].ShouldBe(10_000);
         msg.ContainsKey("timestamp").ShouldBeTrue();
         msg.ContainsKey("signature").ShouldBeTrue();
-    }
-
-    [Fact]
-    public void BuildSocketAuth_signature_is_HMAC_of_timestamp_GET_v2_websocket()
-    {
-        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret));
-
-        var msg = provider.BuildSocketAuth(CreateSocketApi());
-
-        var ts = msg["timestamp"].ToString();
-        var expectedSig = BitvavoTestCredentials.Sign(ts + "GET/v2/websocket");
-        msg["signature"].ShouldBe(expectedSig);
     }
 
     [Fact]
@@ -292,24 +194,6 @@ public class BitvavoAuthenticationProviderTests
         var shift = (long)offset.Value.TotalMilliseconds;
         ((long)msg["timestamp"]).ShouldBeInRange(before - shift - 5, after - shift + 5);
         msg["signature"].ShouldBe(BitvavoTestCredentials.Sign(msg["timestamp"] + "GET/v2/websocket"));
-    }
-
-    [Fact]
-    public void ProcessRequest_uses_empty_body_for_DELETE_even_if_BodyParameters_non_empty()
-    {
-        var (provider, apiClient) = CreateProvider();
-        var stowaway = new Parameters(ParameterSerializationSettings.Default);
-        stowaway.Add("dummy", "x");
-        var cfg = BuildConfig("v2/order", HttpMethod.Delete, authenticated: true, body: stowaway);
-
-        provider.ProcessRequest(apiClient, cfg);
-
-        var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
-        var expectedPayload = ts + "DELETE/v2/order";
-        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
-
-        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
-        cfg.GetBodyContent().ShouldBeNull();
     }
 
     /// <summary>

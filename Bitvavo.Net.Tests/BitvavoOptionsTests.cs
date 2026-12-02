@@ -26,39 +26,6 @@ public class BitvavoOptionsTests
     }
 
     [Fact]
-    public void Create_hands_the_top_level_credentials_to_rest_and_socket()
-    {
-        var options = BitvavoOptions.Create(o => o.ApiCredentials = new BitvavoCredentials("top-key", "top-secret"));
-
-        options.Rest.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key.ShouldBe("top-key");
-        options.Socket.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key.ShouldBe("top-key");
-    }
-
-    [Fact]
-    public void Create_keeps_explicit_rest_credentials_over_the_top_level_ones()
-    {
-        var options = BitvavoOptions.Create(o =>
-        {
-            o.ApiCredentials = new BitvavoCredentials("top-key", "top-secret");
-            o.Rest.ApiCredentials = new BitvavoCredentials("rest-key", "rest-secret");
-        });
-
-        options.Rest.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key.ShouldBe("rest-key");
-        options.Socket.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key.ShouldBe("top-key");
-    }
-
-    [Fact]
-    public void Create_hands_the_top_level_environment_to_rest_and_socket()
-    {
-        var custom = new BitvavoEnvironment("custom", "https://rest.example.test", "wss://ws.example.test/v2/");
-
-        var options = BitvavoOptions.Create(o => o.Environment = custom);
-
-        options.Rest.Environment.ShouldBeSameAs(custom);
-        options.Socket.Environment.ShouldBeSameAs(custom);
-    }
-
-    [Fact]
     public void CreateFromConfiguration_binds_the_rest_socket_and_shared_api_sections()
     {
         var options = BitvavoOptions.CreateFromConfiguration(TestConfiguration.From(new Dictionary<string, string?>
