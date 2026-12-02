@@ -83,6 +83,7 @@ Public WebSocket ticker, ticker24h and book channels, local order book, trackers
 - Extend the Shared API with one partial file per capability (`BitvavoRestClientSpotSharedApi.<Capability>.cs`), its interface in the aggregate interface, its options in `SetCapabilities`. `BitvavoSharedApiRegistrationTests` fails when the three disagree.
 - A new REST endpoint needs an interface member, an implementation, and a row in `BitvavoEndpointContracts.All`.
 - Tests are xunit v3 with Shouldly. The only seam is the transport: `StubHttpMessageHandler`, CryptoExchange.Net `TestSocket`, `RecordingSocketFactory`. No mocks of the library's own types; rate limiting stays on.
+- One test per fact and one owner per test helper: what a REST call sends is a row in `BitvavoEndpointContracts` (per-client REST tests assert only what the client reads), a rule every Shared capability follows is a row in `BitvavoSharedCapabilityPolicyTests`; `BitvavoTestSuiteOwnershipTests` fails on a copy.
 - One version number: `<Version>` in `Bitvavo.Net/Bitvavo.Net.csproj`.
 - Commands: `dotnet build Bitvavo.Net.slnx` and `dotnet run --project Bitvavo.Net.Tests -f net10.0` (also net8.0, net9.0 and net11.0). `dotnet test` runs 0 tests on SDK 10.
 
