@@ -1,20 +1,11 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading.Tasks;
-using Bitvavo.Net.Clients;
-using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Models.Spot;
-using Bitvavo.Net.Objects.Options;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using Bitvavo.Net.Interfaces.Clients.SpotApi;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi;
 
@@ -25,23 +16,13 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi;
 /// </summary>
 public class BitvavoRestClientSpotApiTradingTests
 {
-    private const string TestKey = "test-key";
-    private const string TestSecret = "test-secret";
-
-    private static BitvavoRestClientSpotApiTrading TradingClientReturning(
+    private static IBitvavoRestClientSpotApiTrading TradingClientReturning(
         string json,
         out StubHttpMessageHandler handler,
         HttpStatusCode status = HttpStatusCode.OK)
     {
         handler = new StubHttpMessageHandler(json, status);
-        var http = new HttpClient(handler);
-        var opts = new BitvavoRestOptions
-        {
-            ApiCredentials = new BitvavoCredentials(TestKey, TestSecret),
-        };
-        var client = new BitvavoRestClient(http, null, Options.Create(opts));
-        var apiClient = (BitvavoRestClientSpotApi)client.SpotApi;
-        return new BitvavoRestClientSpotApiTrading(apiClient);
+        return handler.RestClient().SpotApi.Trading;
     }
 
     // ── PlaceOrderAsync ───────────────────────────────────────────────────────────────────
@@ -89,7 +70,7 @@ public class BitvavoRestClientSpotApiTradingTests
         var actualSig = handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").Single();
 
         var expectedPayload = ts + "POST/v2/order" + capturedBody;
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         actualSig.ShouldBe(expectedSig);
     }
@@ -178,7 +159,7 @@ public class BitvavoRestClientSpotApiTradingTests
         var query = handler.Requests[0].RequestUri!.Query.TrimStart('?');
 
         var expectedPayload = ts + "DELETE/v2/order?" + query;
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         actualSig.ShouldBe(expectedSig);
     }
@@ -434,14 +415,8 @@ public class BitvavoRestClientSpotApiTradingTests
         var actualSig = handler.Requests[0].Headers.GetValues("Bitvavo-Access-Signature").Single();
 
         var expectedPayload = ts + "PUT/v2/order" + capturedBody;
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         actualSig.ShouldBe(expectedSig);
-    }
-
-    private static string HmacSha256Hex(string secret, string payload)
-    {
-        using var h = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
-        return Convert.ToHexString(h.ComputeHash(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
     }
 }

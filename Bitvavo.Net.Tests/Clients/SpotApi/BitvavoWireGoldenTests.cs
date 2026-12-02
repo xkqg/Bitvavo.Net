@@ -1,15 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net.Http;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading.Tasks;
-using Bitvavo.Net.Clients;
-using Bitvavo.Net.Objects.Options;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -24,8 +14,6 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi;
 /// </summary>
 public class BitvavoWireGoldenTests
 {
-    private const string Secret = "test-secret";
-
     public static IEnumerable<object[]> CaseNames() => BitvavoEndpointContracts.All.Select(c => new object[] { c.Name });
 
     [Theory]
@@ -34,8 +22,7 @@ public class BitvavoWireGoldenTests
     {
         var wire = BitvavoEndpointContracts.All.Single(c => c.Name == name);
         var handler = new StubHttpMessageHandler("[]");
-        var options = new BitvavoRestOptions { ApiCredentials = new BitvavoCredentials("test-key", Secret) };
-        var client = new BitvavoRestClient(new HttpClient(handler), null, Options.Create(options));
+        var client = handler.RestClient();
 
         await wire.Call(client.SpotApi);
 
@@ -52,13 +39,7 @@ public class BitvavoWireGoldenTests
         }
 
         var timestamp = request.Headers.GetValues("Bitvavo-Access-Timestamp").Single();
-        var expected = HmacSha256Hex(Secret, timestamp + wire.Method + request.RequestUri.PathAndQuery + body);
+        var expected = BitvavoTestCredentials.Sign(timestamp + wire.Method + request.RequestUri.PathAndQuery + body);
         signatures!.Single().ShouldBe(expected);
-    }
-
-    private static string HmacSha256Hex(string secret, string payload)
-    {
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
-        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
     }
 }

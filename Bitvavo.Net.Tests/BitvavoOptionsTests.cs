@@ -1,11 +1,8 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.SharedApis;
-using Microsoft.Extensions.Configuration;
 using Shouldly;
 using Xunit;
 
@@ -18,9 +15,6 @@ namespace Bitvavo.Net.Tests;
 /// </summary>
 public class BitvavoOptionsTests
 {
-    private static IConfiguration Configuration(Dictionary<string, string?> values)
-        => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-
     [Fact]
     public void Create_without_a_delegate_targets_live_everywhere()
     {
@@ -67,7 +61,7 @@ public class BitvavoOptionsTests
     [Fact]
     public void CreateFromConfiguration_binds_the_rest_socket_and_shared_api_sections()
     {
-        var options = BitvavoOptions.CreateFromConfiguration(Configuration(new Dictionary<string, string?>
+        var options = BitvavoOptions.CreateFromConfiguration(TestConfiguration.From(new Dictionary<string, string?>
         {
             ["Rest:ReceiveWindowMs"] = "7000",
             ["Rest:RequestTimeout"] = "00:00:07",
@@ -91,7 +85,7 @@ public class BitvavoOptionsTests
     [InlineData("LIVE")]
     public void CreateFromConfiguration_resolves_the_environment_name_whatever_the_casing(string name)
     {
-        var options = BitvavoOptions.CreateFromConfiguration(Configuration(new Dictionary<string, string?>
+        var options = BitvavoOptions.CreateFromConfiguration(TestConfiguration.From(new Dictionary<string, string?>
         {
             ["Environment:Name"] = name,
             ["Rest:Environment:Name"] = name,
@@ -109,7 +103,7 @@ public class BitvavoOptionsTests
     [InlineData("Socket:Environment:Name")]
     public void Unknown_environment_name_throws(string key)
     {
-        var configuration = Configuration(new Dictionary<string, string?> { [key] = "staging" });
+        var configuration = TestConfiguration.From(new Dictionary<string, string?> { [key] = "staging" });
 
         var error = Should.Throw<InvalidOperationException>(() => BitvavoOptions.CreateFromConfiguration(configuration));
 
@@ -120,7 +114,7 @@ public class BitvavoOptionsTests
     [Fact]
     public void CreateFromConfiguration_wraps_a_binding_failure()
     {
-        var configuration = Configuration(new Dictionary<string, string?> { ["Rest:ReceiveWindowMs"] = "not-a-number" });
+        var configuration = TestConfiguration.From(new Dictionary<string, string?> { ["Rest:ReceiveWindowMs"] = "not-a-number" });
 
         var error = Should.Throw<InvalidOperationException>(() => BitvavoOptions.CreateFromConfiguration(configuration));
 
@@ -156,27 +150,18 @@ public class BitvavoOptionsTests
     /// </summary>
     private static void WithProcessWideDefaults(string key, BitvavoEnvironment environment, Action body)
     {
-        var previousRest = BitvavoRestOptions.Default;
-        var previousSocket = BitvavoSocketOptions.Default;
-        try
+        using var defaults = new ProcessWideDefaults();
+        BitvavoRestClient.SetDefaultOptions(o =>
         {
-            BitvavoRestClient.SetDefaultOptions(o =>
-            {
-                o.ApiCredentials = new BitvavoCredentials(key, "default-secret");
-                o.Environment = environment;
-            });
-            BitvavoSocketClient.SetDefaultOptions(o =>
-            {
-                o.ApiCredentials = new BitvavoCredentials(key, "default-secret");
-                o.Environment = environment;
-            });
-            body();
-        }
-        finally
+            o.ApiCredentials = new BitvavoCredentials(key, "default-secret");
+            o.Environment = environment;
+        });
+        BitvavoSocketClient.SetDefaultOptions(o =>
         {
-            BitvavoRestOptions.Default = previousRest;
-            BitvavoSocketOptions.Default = previousSocket;
-        }
+            o.ApiCredentials = new BitvavoCredentials(key, "default-secret");
+            o.Environment = environment;
+        });
+        body();
     }
 
     private static readonly BitvavoEnvironment DefaultEnvironment = new("default-env", "https://rest.default.test", "wss://ws.default.test/v2/");
@@ -227,7 +212,7 @@ public class BitvavoOptionsTests
     {
         WithProcessWideDefaults("default-key", DefaultEnvironment, () =>
         {
-            var options = BitvavoOptions.CreateFromConfiguration(Configuration(new Dictionary<string, string?>
+            var options = BitvavoOptions.CreateFromConfiguration(TestConfiguration.From(new Dictionary<string, string?>
             {
                 ["ApiCredentials:Spot:Key"] = "cfg-key",
                 ["ApiCredentials:Spot:Secret"] = "cfg-secret",

@@ -1,10 +1,6 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Net.Http;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
-using Bitvavo.Net.Objects.Options;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -21,12 +17,7 @@ public class BitvavoRestClientSpotApiTests
     private static BitvavoRestClient ClientReturning(string json, out StubHttpMessageHandler handler)
     {
         handler = new StubHttpMessageHandler(json);
-        var http = new HttpClient(handler);
-        var opts = new BitvavoRestOptions
-        {
-            ApiCredentials = new BitvavoCredentials("test-key", "test-secret"),
-        };
-        return new BitvavoRestClient(http, null, Options.Create(opts));
+        return handler.RestClient();
     }
 
     [Fact]

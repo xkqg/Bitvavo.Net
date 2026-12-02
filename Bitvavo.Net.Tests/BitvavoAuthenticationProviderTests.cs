@@ -1,19 +1,10 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
-using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Objects.Internal;
-using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Authentication;
 using CryptoExchange.Net.Objects;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -27,24 +18,15 @@ namespace Bitvavo.Net.Tests;
 /// </summary>
 public class BitvavoAuthenticationProviderTests
 {
-    private const string TestKey = "test-key";
-    private const string TestSecret = "test-secret";
-
     private readonly record struct AuthProviderContext(BitvavoAuthenticationProvider Provider, BitvavoRestClientSpotApi ApiClient);
 
     // ── helpers ───────────────────────────────────────────────────────────────────────────
 
     private static AuthProviderContext CreateProvider(int receiveWindowMs = 10_000)
     {
-        var handler = new StubHttpMessageHandler("{}");
-        var http = new HttpClient(handler);
-        var opts = new BitvavoRestOptions
-        {
-            ApiCredentials = new BitvavoCredentials(TestKey, TestSecret),
-        };
-        var client = new BitvavoRestClient(http, null, Options.Create(opts));
+        var client = new StubHttpMessageHandler("{}").RestClient();
         var apiClient = (BitvavoRestClientSpotApi)client.SpotApi;
-        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(TestKey, TestSecret), receiveWindowMs);
+        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret), receiveWindowMs);
         return new AuthProviderContext(provider, apiClient);
     }
 
@@ -72,16 +54,8 @@ public class BitvavoAuthenticationProviderTests
 
     private static BitvavoSocketClientSpotApi CreateSocketApi()
     {
-        var options = new BitvavoSocketOptions { ApiCredentials = new BitvavoCredentials(TestKey, TestSecret) };
-        var client = new BitvavoSocketClient(new LoggerFactory(), Options.Create(options));
+        var client = RecordingSocketFactory.NewClient(BitvavoTestCredentials.Key);
         return (BitvavoSocketClientSpotApi)client.SpotApi;
-    }
-
-    private static string HmacSha256Hex(string secret, string payload)
-    {
-        using var h = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
-        var hash = h.ComputeHash(Encoding.UTF8.GetBytes(payload));
-        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     // ── tests ─────────────────────────────────────────────────────────────────────────────
@@ -115,7 +89,7 @@ public class BitvavoAuthenticationProviderTests
         provider.ProcessRequest(apiClient, cfg);
 
         var timestamp = cfg.Headers!["Bitvavo-Access-Timestamp"];
-        cfg.Headers["Bitvavo-Access-Signature"].ShouldBe(HmacSha256Hex(TestSecret, timestamp + "POST/v2/cancelOrdersAfter"));
+        cfg.Headers["Bitvavo-Access-Signature"].ShouldBe(BitvavoTestCredentials.Sign(timestamp + "POST/v2/cancelOrdersAfter"));
         cfg.GetBodyContent().ShouldBeNull();
     }
 
@@ -131,7 +105,7 @@ public class BitvavoAuthenticationProviderTests
         cfg.Headers!.Keys.ShouldContain("Bitvavo-Access-Signature");
         cfg.Headers!.Keys.ShouldContain("Bitvavo-Access-Timestamp");
         cfg.Headers!.Keys.ShouldContain("Bitvavo-Access-Window");
-        cfg.Headers!["Bitvavo-Access-Key"].ShouldBe(TestKey);
+        cfg.Headers!["Bitvavo-Access-Key"].ShouldBe(BitvavoTestCredentials.Key);
     }
 
     [Fact]
@@ -177,7 +151,7 @@ public class BitvavoAuthenticationProviderTests
         var queryStr = cfg.GetQueryString(urlEncode: true);
         queryStr.ShouldNotBeNullOrEmpty();
         var expectedPayload = ts + "GET/v2/orders?" + queryStr;
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
     }
@@ -203,7 +177,7 @@ public class BitvavoAuthenticationProviderTests
         pinnedBody.ShouldContain("\"side\":\"buy\"");
 
         var expectedPayload = ts + "POST/v2/order" + pinnedBody;
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
     }
@@ -230,7 +204,7 @@ public class BitvavoAuthenticationProviderTests
         pinnedBody.ShouldNotBeNull();
         pinnedBody!.ShouldContain("\"subaccountId\":\"sub-1\"");
 
-        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(HmacSha256Hex(TestSecret, ts + "DELETE/v2/institutional/subaccounts/order" + pinnedBody));
+        cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(BitvavoTestCredentials.Sign(ts + "DELETE/v2/institutional/subaccounts/order" + pinnedBody));
     }
 
     [Fact]
@@ -247,7 +221,7 @@ public class BitvavoAuthenticationProviderTests
 
         var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
         var expectedPayload = ts + "GET/v2/account";
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
         cfg.GetBodyContent().ShouldBeNull();
@@ -258,12 +232,12 @@ public class BitvavoAuthenticationProviderTests
     [Fact]
     public void BuildSocketAuth_returns_action_authenticate_with_key_and_default_window()
     {
-        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(TestKey, TestSecret));
+        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret));
 
         var msg = provider.BuildSocketAuth(CreateSocketApi());
 
         msg["action"].ShouldBe("authenticate");
-        msg["key"].ShouldBe(TestKey);
+        msg["key"].ShouldBe(BitvavoTestCredentials.Key);
         msg["window"].ShouldBe(10_000);
         msg.ContainsKey("timestamp").ShouldBeTrue();
         msg.ContainsKey("signature").ShouldBeTrue();
@@ -272,19 +246,19 @@ public class BitvavoAuthenticationProviderTests
     [Fact]
     public void BuildSocketAuth_signature_is_HMAC_of_timestamp_GET_v2_websocket()
     {
-        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(TestKey, TestSecret));
+        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret));
 
         var msg = provider.BuildSocketAuth(CreateSocketApi());
 
         var ts = msg["timestamp"].ToString();
-        var expectedSig = HmacSha256Hex(TestSecret, ts + "GET/v2/websocket");
+        var expectedSig = BitvavoTestCredentials.Sign(ts + "GET/v2/websocket");
         msg["signature"].ShouldBe(expectedSig);
     }
 
     [Fact]
     public void BuildSocketAuth_honours_explicit_window_override()
     {
-        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(TestKey, TestSecret), receiveWindowMs: 30_000);
+        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret), receiveWindowMs: 30_000);
         var socketApi = CreateSocketApi();
 
         var defaultMsg = provider.BuildSocketAuth(socketApi);
@@ -303,7 +277,7 @@ public class BitvavoAuthenticationProviderTests
     [Fact]
     public void Socket_auth_timestamp_uses_the_time_offset()
     {
-        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(TestKey, TestSecret));
+        var provider = new BitvavoAuthenticationProvider(new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret));
         var socketApi = CreateSocketApi();
         socketApi.UpdateTimeOffset(DateTime.UtcNow.AddSeconds(-45));
         var offset = socketApi.GetTimeOffset();
@@ -317,7 +291,7 @@ public class BitvavoAuthenticationProviderTests
         // The 5 ms slack covers the millisecond truncation of the unix conversion; a missing offset is ~45 000 ms off.
         var shift = (long)offset.Value.TotalMilliseconds;
         ((long)msg["timestamp"]).ShouldBeInRange(before - shift - 5, after - shift + 5);
-        msg["signature"].ShouldBe(HmacSha256Hex(TestSecret, msg["timestamp"] + "GET/v2/websocket"));
+        msg["signature"].ShouldBe(BitvavoTestCredentials.Sign(msg["timestamp"] + "GET/v2/websocket"));
     }
 
     [Fact]
@@ -332,7 +306,7 @@ public class BitvavoAuthenticationProviderTests
 
         var ts = cfg.Headers!["Bitvavo-Access-Timestamp"];
         var expectedPayload = ts + "DELETE/v2/order";
-        var expectedSig = HmacSha256Hex(TestSecret, expectedPayload);
+        var expectedSig = BitvavoTestCredentials.Sign(expectedPayload);
 
         cfg.Headers!["Bitvavo-Access-Signature"].ShouldBe(expectedSig);
         cfg.GetBodyContent().ShouldBeNull();

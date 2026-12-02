@@ -1,19 +1,15 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
 using System.Globalization;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
-using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -40,8 +36,6 @@ public class BitvavoRestSharedMarketDataTests
     private const string EthEurTrades = """[{"id":"t1","timestamp":1714132800000,"amount":"0.5","price":"3000","side":"buy"},{"id":"t2","timestamp":1714132790000,"amount":"1.2","price":"2999","side":"sell"}]""";
     private const string InvalidParameterBody = """{"errorCode":205,"error":"You provided an invalid parameter value."}""";
 
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
-
     /// <summary>A market in the live shape; the arguments are the fields the tests vary.</summary>
     private static string MarketJson(string baseAsset, string quoteAsset, string status = "trading", string tickSize = "0.01", string quantityDecimals = "8") =>
         $$"""{"market":"{{baseAsset}}-{{quoteAsset}}","status":"{{status}}","base":"{{baseAsset}}","quote":"{{quoteAsset}}","pricePrecision":null,"minOrderInBaseAsset":"0.001","minOrderInQuoteAsset":"5.00","maxOrderInBaseAsset":"1000000","maxOrderInQuoteAsset":"1000000","quantityDecimals":{{quantityDecimals}},"notionalDecimals":2,"tickSize":"{{tickSize}}","maxOpenOrders":100,"feeCategory":"A","orderTypes":["market","limit"]}""";
@@ -54,16 +48,7 @@ public class BitvavoRestSharedMarketDataTests
     /// </summary>
     private static BitvavoRestClient ClientWithItsOwnSymbolCache(StubHttpMessageHandler handler, bool withCredentials = true)
     {
-        var options = new BitvavoRestOptions
-        {
-            Environment = new BitvavoEnvironment("market-data-tests-" + Guid.NewGuid().ToString("N"), "https://api.bitvavo.com", "wss://ws.bitvavo.com/v2/"),
-        };
-        if (withCredentials)
-        {
-            options.ApiCredentials = new BitvavoCredentials("test-key", "test-secret");
-        }
-
-        return new BitvavoRestClient(new HttpClient(handler), null, Microsoft.Extensions.Options.Options.Create(options));
+        return handler.RestClient(withCredentials, options => options.Environment = new BitvavoEnvironment("market-data-tests-" + Guid.NewGuid().ToString("N"), "https://api.bitvavo.com", "wss://ws.bitvavo.com/v2/"));
     }
 
     /// <summary>What each public endpoint answers, so one client can call all six capabilities.</summary>

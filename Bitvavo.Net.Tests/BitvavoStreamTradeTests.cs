@@ -1,6 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Text.Json;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Models.Spot.Streams;
 using Shouldly;
@@ -25,15 +24,10 @@ public class BitvavoStreamTradeTests
         {"event":"trade","timestamp":1548685870299,"market":"BTC-EUR","id":"616bfa4e-b3ff-4b3f-a394-1538a49eb9bc","amount":"1","price":"2996","side":"sell"}
         """;
 
-    private static JsonSerializerOptions Options => new()
-    {
-        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
-    };
-
     [Fact]
     public void Deserialize_buyTrade_yields_OrderSide_Buy()
     {
-        var trade = JsonSerializer.Deserialize<BitvavoStreamTrade>(SampleBuyTradeJson, Options);
+        var trade = BitvavoWireJson.Read<BitvavoStreamTrade>(SampleBuyTradeJson);
         trade.ShouldNotBeNull();
         trade.Side.ShouldBe(OrderSide.Buy);
     }
@@ -41,7 +35,7 @@ public class BitvavoStreamTradeTests
     [Fact]
     public void Deserialize_sellTrade_yields_OrderSide_Sell()
     {
-        var trade = JsonSerializer.Deserialize<BitvavoStreamTrade>(SampleSellTradeJson, Options);
+        var trade = BitvavoWireJson.Read<BitvavoStreamTrade>(SampleSellTradeJson);
         trade.ShouldNotBeNull();
         trade.Side.ShouldBe(OrderSide.Sell);
     }

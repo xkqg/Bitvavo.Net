@@ -1,16 +1,10 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Models.Spot.Streams;
-using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Testing;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -30,8 +24,7 @@ public class BitvavoSocketSubscriptionTests
     [Fact]
     public async Task Subscribe_then_cancel_token_closes_the_subscription()
     {
-        var client = new BitvavoSocketClient(new LoggerFactory(), Options.Create(new BitvavoSocketOptions()));
-        TestHelpers.ConfigureSocketClient(client, "wss://ws.bitvavo.com/v2/");
+        var (client, _) = RecordingSocketFactory.Create();
         using var cts = new CancellationTokenSource();
 
         var result = await client.SpotApi.ExchangeData.SubscribeToTradeUpdatesAsync("ETH-EUR", _ => { }, cts.Token);
@@ -55,17 +48,18 @@ public class BitvavoSocketSubscriptionTests
         client.SpotApi.CurrentSubscriptions.ShouldBe(0);
     }
 
-    [Fact]
-    public async Task SubscribeToKlineUpdatesAsync_sends_canonical_envelope_and_dispatches_candle_event()
-    {
-        var loggerFactory = new LoggerFactory();
-        var client = new BitvavoSocketClient(loggerFactory, Options.Create(new BitvavoSocketOptions()));
-
-        var validator = new SocketSubscriptionValidator<BitvavoSocketClient>(
-            client,
+    /// <summary>A validator over a plain client: it brings its own transport and compares the sent frames with the fixtures of the exchange-data subscriptions.</summary>
+    private static SocketSubscriptionValidator<BitvavoSocketClient> ExchangeDataValidator()
+        => new(
+            RecordingSocketFactory.NewClient(),
             folder: "Subscriptions/Spot/ExchangeData",
             baseAddress: "wss://ws.bitvavo.com/v2/",
             nestedPropertyForCompare: null);
+
+    [Fact]
+    public async Task SubscribeToKlineUpdatesAsync_sends_canonical_envelope_and_dispatches_candle_event()
+    {
+        var validator = ExchangeDataValidator();
 
         await validator.ValidateAsync<BitvavoStreamCandleEvent>(
             (c, handler) => c.SpotApi.ExchangeData.SubscribeToKlineUpdatesAsync("ETH-EUR", KlineInterval.OneHour, handler),
@@ -75,14 +69,7 @@ public class BitvavoSocketSubscriptionTests
     [Fact]
     public async Task SubscribeToTradeUpdatesAsync_sends_canonical_envelope_and_dispatches_trade_event()
     {
-        var loggerFactory = new LoggerFactory();
-        var client = new BitvavoSocketClient(loggerFactory, Options.Create(new BitvavoSocketOptions()));
-
-        var validator = new SocketSubscriptionValidator<BitvavoSocketClient>(
-            client,
-            folder: "Subscriptions/Spot/ExchangeData",
-            baseAddress: "wss://ws.bitvavo.com/v2/",
-            nestedPropertyForCompare: null);
+        var validator = ExchangeDataValidator();
 
         await validator.ValidateAsync<BitvavoStreamTrade>(
             (c, handler) => c.SpotApi.ExchangeData.SubscribeToTradeUpdatesAsync("BTC-EUR", handler),
@@ -92,14 +79,7 @@ public class BitvavoSocketSubscriptionTests
     [Fact]
     public async Task Two_concurrent_kline_subscriptions_dispatch_independently_by_interval_topic()
     {
-        var loggerFactory = new LoggerFactory();
-        var client = new BitvavoSocketClient(loggerFactory, Options.Create(new BitvavoSocketOptions()));
-
-        var validator = new SocketSubscriptionValidator<BitvavoSocketClient>(
-            client,
-            folder: "Subscriptions/Spot/ExchangeData",
-            baseAddress: "wss://ws.bitvavo.com/v2/",
-            nestedPropertyForCompare: null);
+        var validator = ExchangeDataValidator();
 
         await validator.ValidateConcurrentAsync<BitvavoStreamCandleEvent>(
             (c, handler) => c.SpotApi.ExchangeData.SubscribeToKlineUpdatesAsync("ETH-EUR", KlineInterval.OneHour, handler),
@@ -110,14 +90,7 @@ public class BitvavoSocketSubscriptionTests
     [Fact]
     public async Task SubscribeToTradeUpdatesAsync_MultiMarket_sends_canonical_envelope_and_dispatches_trade_event()
     {
-        var loggerFactory = new LoggerFactory();
-        var client = new BitvavoSocketClient(loggerFactory, Options.Create(new BitvavoSocketOptions()));
-
-        var validator = new SocketSubscriptionValidator<BitvavoSocketClient>(
-            client,
-            folder: "Subscriptions/Spot/ExchangeData",
-            baseAddress: "wss://ws.bitvavo.com/v2/",
-            nestedPropertyForCompare: null);
+        var validator = ExchangeDataValidator();
 
         await validator.ValidateAsync<BitvavoStreamTrade>(
             (c, handler) => c.SpotApi.ExchangeData.SubscribeToTradeUpdatesAsync(

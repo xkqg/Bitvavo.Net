@@ -1,9 +1,6 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
 using System.IO.Pipelines;
-using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Bitvavo.Net.Clients;
@@ -31,8 +28,9 @@ internal sealed partial class RecordingSocketFactory : IWebsocketFactory
     /// <summary>A socket client routed through a recording transport.</summary>
     public readonly record struct Rig(BitvavoSocketClient Client, RecordingSocketFactory Factory);
 
-    /// <summary>A socket client — holding the credentials of <paramref name="apiKey"/> when one is given — routed through a new recording transport.</summary>
-    public static Rig Create(string? apiKey = null)
+    /// <summary>A socket client — holding the credentials of <paramref name="apiKey"/> when one is given — that is not attached to any test transport.</summary>
+    /// <param name="apiKey">The API key the client holds credentials for; none when null.</param>
+    public static BitvavoSocketClient NewClient(string? apiKey = null)
     {
         var options = new BitvavoSocketOptions();
         if (apiKey != null)
@@ -40,7 +38,14 @@ internal sealed partial class RecordingSocketFactory : IWebsocketFactory
             options.ApiCredentials = new BitvavoCredentials(apiKey, "secret-" + apiKey);
         }
 
-        var client = new BitvavoSocketClient(new LoggerFactory(), Options.Create(options));
+        return new BitvavoSocketClient(new LoggerFactory(), Options.Create(options));
+    }
+
+    /// <summary>A socket client — holding the credentials of <paramref name="apiKey"/> when one is given — routed through a new recording transport.</summary>
+    /// <param name="apiKey">The API key the client holds credentials for; none when null.</param>
+    public static Rig Create(string? apiKey = null)
+    {
+        var client = NewClient(apiKey);
         var factory = new RecordingSocketFactory();
         factory.Attach(client);
         return new Rig(client, factory);

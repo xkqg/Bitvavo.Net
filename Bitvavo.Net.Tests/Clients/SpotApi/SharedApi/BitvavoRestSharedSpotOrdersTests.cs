@@ -1,10 +1,7 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
 using System.Text;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Interfaces.Clients.SpotApi;
@@ -14,6 +11,7 @@ using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -63,11 +61,6 @@ public class BitvavoRestSharedSpotOrdersTests
 
     private const string UnknownOrderError = """{"errorCode":240,"error":"No order found. Please be aware that simultaneously updating the same order may return this error."}""";
     private const string SignatureError = """{"errorCode":309,"error":"The signature is invalid."}""";
-
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
-
-    /// <summary>The exchange parameter every order operation needs: the account-scoped operator id.</summary>
-    private static ExchangeParameters Operator(long operatorId = 7) => new(new ExchangeParameter("Bitvavo", "OperatorId", operatorId));
 
     private static DateTime Utc(int hour, int minute = 0) => new(2024, 4, 26, hour, minute, 0, DateTimeKind.Utc);
 

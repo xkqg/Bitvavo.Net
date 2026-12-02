@@ -1,12 +1,7 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
@@ -39,31 +34,11 @@ public class BitvavoRestSharedFundingTests
     private static readonly DateTime _newer = new(2024, 4, 26, 13, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime _older = new(2024, 4, 26, 12, 0, 0, DateTimeKind.Utc);
 
-    private static HttpResponseMessage Json(string body)
-        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-
-    /// <summary>A handler that answers every request the way Bitvavo answers a bad signature: HTTP 403 with error code 309.</summary>
-    private static StubHttpMessageHandler BadSignature()
-        => new("""{"errorCode":309,"error":"The signature is invalid."}""", HttpStatusCode.Forbidden);
-
-    private static void ShouldBeTheBadSignatureError(Error? error)
-    {
-        var serverError = error.ShouldBeOfType<ServerError>();
-        serverError.ErrorType.ShouldBe(ErrorType.Unauthorized);
-        serverError.Code.ShouldBe(309);
-    }
-
     private static string DepositWithStatus(string wire)
         => "[{\"timestamp\":1714132800000,\"symbol\":\"BTC\",\"amount\":\"0.5\",\"txId\":\"tx-1\",\"status\":\"" + wire + "\"}]";
 
     private static string WithdrawalWithStatus(string wire)
         => "[{\"timestamp\":1714132800000,\"symbol\":\"BTC\",\"amount\":\"0.25\",\"address\":\"bc1qabc\",\"txId\":\"tx-9\",\"status\":\"" + wire + "\"}]";
-
-    private static async Task<string> BodyOfAsync(HttpRequestMessage request)
-        => await request.Content!.ReadAsStringAsync(cancellationToken: TestContext.Current.CancellationToken);
-
-    private static void ShouldBeSigned(HttpRequestMessage request)
-        => request.Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
 
     // ── deposit addresses ────────────────────────────────────────────────────────────────
 
@@ -84,7 +59,7 @@ public class BitvavoRestSharedFundingTests
         var request = handler.Requests.ShouldHaveSingleItem();
         request.Method.ShouldBe(HttpMethod.Get);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/deposit?symbol=BTC");
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -146,12 +121,12 @@ public class BitvavoRestSharedFundingTests
     [Fact]
     public async Task A_failed_deposit_address_call_passes_the_server_error_through()
     {
-        var api = BadSignature().RestClient().SpotApi.SharedApi;
+        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
 
         var result = await api.GetDepositAddressesAsync(new GetDepositAddressesRequest("BTC"), TestContext.Current.CancellationToken);
 
         result.Success.ShouldBeFalse();
-        ShouldBeTheBadSignatureError(result.Error);
+        result.Error.ShouldBeTheBadSignatureError();
     }
 
     [Fact]
@@ -251,7 +226,7 @@ public class BitvavoRestSharedFundingTests
         request.RequestUri.Query.ShouldContain("limit=50");
         request.RequestUri.Query.ShouldContain("start=" + new DateTimeOffset(start).ToUnixTimeMilliseconds());
         request.RequestUri.Query.ShouldContain("end=" + new DateTimeOffset(end).ToUnixTimeMilliseconds());
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -320,12 +295,12 @@ public class BitvavoRestSharedFundingTests
     [Fact]
     public async Task A_failed_deposit_history_call_passes_the_server_error_through()
     {
-        var api = BadSignature().RestClient().SpotApi.SharedApi;
+        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
 
         var result = await api.GetDepositHistoryAsync(new GetDepositsRequest(), ct: TestContext.Current.CancellationToken);
 
         result.Success.ShouldBeFalse();
-        ShouldBeTheBadSignatureError(result.Error);
+        result.Error.ShouldBeTheBadSignatureError();
     }
 
     [Fact]
@@ -391,7 +366,7 @@ public class BitvavoRestSharedFundingTests
     [Fact]
     public async Task The_legacy_interface_serves_deposit_addresses_and_deposits()
     {
-        var handler = new StubHttpMessageHandler(request => Json(request.RequestUri!.AbsolutePath == "/v2/deposit"
+        var handler = new StubHttpMessageHandler(request => StubHttpMessageHandler.Json(request.RequestUri!.AbsolutePath == "/v2/deposit"
             ? CryptoAddress
             : """[{"timestamp":1714132800000,"symbol":"BTC","amount":"0.5","txId":"tx-1","status":"completed"}]"""));
         var legacy = handler.RestClient().SpotApi.SharedClient;
@@ -489,7 +464,7 @@ public class BitvavoRestSharedFundingTests
         request.RequestUri.Query.ShouldContain("limit=50");
         request.RequestUri.Query.ShouldContain("start=" + new DateTimeOffset(start).ToUnixTimeMilliseconds());
         request.RequestUri.Query.ShouldContain("end=" + new DateTimeOffset(end).ToUnixTimeMilliseconds());
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -555,12 +530,12 @@ public class BitvavoRestSharedFundingTests
     [Fact]
     public async Task A_failed_withdrawal_history_call_passes_the_server_error_through()
     {
-        var api = BadSignature().RestClient().SpotApi.SharedApi;
+        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
 
         var result = await api.GetWithdrawalHistoryAsync(new GetWithdrawalsRequest(), ct: TestContext.Current.CancellationToken);
 
         result.Success.ShouldBeFalse();
-        ShouldBeTheBadSignatureError(result.Error);
+        result.Error.ShouldBeTheBadSignatureError();
     }
 
     [Fact]
@@ -650,7 +625,7 @@ public class BitvavoRestSharedFundingTests
         var request = handler.Requests.ShouldHaveSingleItem();
         request.Method.ShouldBe(HttpMethod.Post);
         request.RequestUri!.AbsolutePath.ShouldBe("/v2/crypto/withdrawal");
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -661,7 +636,7 @@ public class BitvavoRestSharedFundingTests
 
         await api.WithdrawAsync(new WithdrawRequest("BTC", 0.1m, "bc1qdest", network: "Bitcoin"), TestContext.Current.CancellationToken);
 
-        using var body = JsonDocument.Parse(await BodyOfAsync(handler.Requests.ShouldHaveSingleItem()));
+        using var body = JsonDocument.Parse(await handler.Requests.ShouldHaveSingleItem().BodyAsync());
         body.RootElement.GetProperty("asset").GetString().ShouldBe("BTC");
         body.RootElement.GetProperty("network").GetString().ShouldBe("Bitcoin");
         body.RootElement.GetProperty("address").GetString().ShouldBe("bc1qdest");
@@ -677,7 +652,7 @@ public class BitvavoRestSharedFundingTests
 
         await api.WithdrawAsync(new WithdrawRequest("XRP", 50m, "rDestination", network: "XRP", addressTag: "12345"), TestContext.Current.CancellationToken);
 
-        using var body = JsonDocument.Parse(await BodyOfAsync(handler.Requests.ShouldHaveSingleItem()));
+        using var body = JsonDocument.Parse(await handler.Requests.ShouldHaveSingleItem().BodyAsync());
         body.RootElement.GetProperty("memo").GetString().ShouldBe("12345");
         body.RootElement.GetProperty("asset").GetString().ShouldBe("XRP");
         body.RootElement.GetProperty("network").GetString().ShouldBe("XRP");

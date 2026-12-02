@@ -1,10 +1,6 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
 using CryptoExchange.Net;
 using Shouldly;
 using Xunit;
@@ -17,15 +13,12 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi;
 /// </summary>
 public class BitvavoRestClientSpotApiTimeSyncTests
 {
-    private static HttpResponseMessage Json(string content)
-        => new(HttpStatusCode.OK) { Content = new StringContent(content, System.Text.Encoding.UTF8, "application/json") };
-
     [Fact]
     public async Task GetServerTimestamp_uses_the_unauthenticated_definition()
     {
         var handler = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/v2/time"
-            ? Json($"{{\"time\":{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()},\"timeNs\":0}}")
-            : Json("[]"));
+            ? StubHttpMessageHandler.Json($"{{\"time\":{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()},\"timeNs\":0}}")
+            : StubHttpMessageHandler.Json("[]"));
         var client = handler.RestClient(configure: o => o.AutoTimestamp = true);
         // The offset registry is process-wide and keyed by client name: forget earlier syncs, so this call performs one.
         TimeOffsetManager.ResetRestUpdateTime(client.SpotApi.GetType().Name);
@@ -45,7 +38,7 @@ public class BitvavoRestClientSpotApiTimeSyncTests
     {
         var handler = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/v2/time"
             ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"errorCode\":107,\"error\":\"timeout\"}") }
-            : Json("[]"));
+            : StubHttpMessageHandler.Json("[]"));
         var client = handler.RestClient(configure: o => o.AutoTimestamp = true);
         TimeOffsetManager.ResetRestUpdateTime(client.SpotApi.GetType().Name);
 

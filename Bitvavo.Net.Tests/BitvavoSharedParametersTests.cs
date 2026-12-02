@@ -1,10 +1,10 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
 using Bitvavo.Net.Clients.SpotApi;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests;
 
@@ -14,8 +14,6 @@ namespace Bitvavo.Net.Tests;
 /// </summary>
 public class BitvavoSharedParametersTests
 {
-    private static readonly SharedSymbol EthEur = new(TradingMode.Spot, "ETH", "EUR");
-
     [Fact]
     public void The_operator_id_is_read_back_from_the_exchange_parameters()
     {

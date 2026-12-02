@@ -1,9 +1,7 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
-using Bitvavo.Net.Objects.Options;
 using Shouldly;
 using Xunit;
 
@@ -37,19 +35,12 @@ public class BitvavoClientDefaultsTests
     [Fact]
     public void SetDefaultOptions_changes_the_start_of_every_new_rest_client()
     {
-        var previous = BitvavoRestOptions.Default;
-        try
-        {
-            BitvavoRestClient.SetDefaultOptions(o => o.ReceiveWindowMs = 5_555);
+        using var defaults = new ProcessWideDefaults();
+        BitvavoRestClient.SetDefaultOptions(o => o.ReceiveWindowMs = 5_555);
 
-            using var client = new BitvavoRestClient();
+        using var client = new BitvavoRestClient();
 
-            ((BitvavoRestClientSpotApi)client.SpotApi).ClientOptions.ReceiveWindowMs.ShouldBe(5_555);
-        }
-        finally
-        {
-            BitvavoRestOptions.Default = previous;
-        }
+        ((BitvavoRestClientSpotApi)client.SpotApi).ClientOptions.ReceiveWindowMs.ShouldBe(5_555);
     }
 
     [Fact]
@@ -74,18 +65,11 @@ public class BitvavoClientDefaultsTests
     [Fact]
     public void SetDefaultOptions_changes_the_start_of_every_new_socket_client()
     {
-        var previous = BitvavoSocketOptions.Default;
-        try
-        {
-            BitvavoSocketClient.SetDefaultOptions(o => o.ReceiveWindowMs = 6_666);
+        using var defaults = new ProcessWideDefaults();
+        BitvavoSocketClient.SetDefaultOptions(o => o.ReceiveWindowMs = 6_666);
 
-            using var client = new BitvavoSocketClient();
+        using var client = new BitvavoSocketClient();
 
-            ((BitvavoSocketClientSpotApi)client.SpotApi).ClientOptions.ReceiveWindowMs.ShouldBe(6_666);
-        }
-        finally
-        {
-            BitvavoSocketOptions.Default = previous;
-        }
+        ((BitvavoSocketClientSpotApi)client.SpotApi).ClientOptions.ReceiveWindowMs.ShouldBe(6_666);
     }
 }

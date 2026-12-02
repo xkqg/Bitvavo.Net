@@ -1,6 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Text.Json;
 using Bitvavo.Net.Objects.Models.Spot.Streams;
 using Shouldly;
 using Xunit;
@@ -16,11 +15,6 @@ namespace Bitvavo.Net.Tests;
 /// </summary>
 public class BitvavoStreamOrderUpdateTests
 {
-    private static JsonSerializerOptions Options => new()
-    {
-        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
-    };
-
     [Fact]
     public void Deserialize_orderEvent_maps_visible_boolean()
     {
@@ -28,7 +22,7 @@ public class BitvavoStreamOrderUpdateTests
             {"event":"order","orderId":"o-1","market":"ETH-EUR","visible":true}
             """;
 
-        var update = JsonSerializer.Deserialize<BitvavoStreamOrderUpdate>(json, Options);
+        var update = BitvavoWireJson.Read<BitvavoStreamOrderUpdate>(json);
 
         update.ShouldNotBeNull();
         update.OrderId.ShouldBe("o-1");

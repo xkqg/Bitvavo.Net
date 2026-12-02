@@ -1,20 +1,13 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
-using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Sockets;
 using CryptoExchange.Net.SharedApis;
-using CryptoExchange.Net.Testing;
 using CryptoExchange.Net.Testing.Implementations;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -25,36 +18,15 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 /// </summary>
 public class BitvavoSocketSharedApiTests
 {
-    private const string Address = "wss://ws.bitvavo.com/v2/";
-
-    private sealed class Wire
+    /// <summary>A socket client on a recording transport, with the frames it sent and the socket of its first connection.</summary>
+    private sealed class Wire(bool withCredentials)
     {
-        public BitvavoSocketClient Client { get; }
-        public TestSocket Socket { get; }
-        public List<string> Frames { get; } = [];
+        private readonly RecordingSocketFactory.Rig _rig = RecordingSocketFactory.Create(withCredentials ? BitvavoTestCredentials.Key : null);
 
-        public Wire(bool withCredentials)
-        {
-            var options = new BitvavoSocketOptions();
-            if (withCredentials)
-            {
-                options.ApiCredentials = new BitvavoCredentials("test-key", "test-secret");
-            }
-
-            Client = new BitvavoSocketClient(new LoggerFactory(), Options.Create(options));
-            Socket = TestHelpers.ConfigureSocketClient(Client, Address);
-            Socket.OnMessageSend += frame =>
-            {
-                Frames.Add(frame);
-                if (frame.Contains("\"action\":\"authenticate\""))
-                {
-                    Socket.InvokeMessage("{\"event\":\"authenticate\",\"authenticated\":true}");
-                }
-            };
-        }
+        public BitvavoSocketClient Client => _rig.Client;
+        public TestSocket Socket => _rig.Factory.Connections[0].Socket;
+        public List<string> Frames => _rig.Factory.Connections.SelectMany(connection => connection.Frames).ToList();
     }
-
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
 
     private static ExchangeParameters Markets(params string[] markets) => new(new ExchangeParameter("Bitvavo", "Markets", markets));
 

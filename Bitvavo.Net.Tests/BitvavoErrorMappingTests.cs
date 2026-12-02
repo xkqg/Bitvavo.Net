@@ -1,18 +1,12 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Collections.Generic;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Internal;
 using Bitvavo.Net.Objects.Models.Spot;
-using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Errors;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -81,8 +75,7 @@ public class BitvavoErrorMappingTests
 
     private static BitvavoRestClient CreateClient(HttpStatusCode status, string body)
     {
-        var options = new BitvavoRestOptions { ApiCredentials = new BitvavoCredentials("test-key", "test-secret") };
-        return new BitvavoRestClient(new HttpClient(new StubHttpMessageHandler(body, status)), null, Options.Create(options));
+        return new StubHttpMessageHandler(body, status).RestClient();
     }
 
     [Fact]

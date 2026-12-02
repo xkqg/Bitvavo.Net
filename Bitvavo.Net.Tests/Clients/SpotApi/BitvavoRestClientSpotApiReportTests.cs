@@ -1,16 +1,9 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
-using Bitvavo.Net.Clients;
-using Bitvavo.Net.Clients.SpotApi;
-using Bitvavo.Net.Objects.Options;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using Bitvavo.Net.Interfaces.Clients.SpotApi;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi;
 
@@ -22,23 +15,14 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi;
 /// </summary>
 public class BitvavoRestClientSpotApiReportTests
 {
-    private static BitvavoRestClientSpotApiReport ReportClientReturning(
+    private static IBitvavoRestClientSpotApiReport ReportClientReturning(
         string json,
         out StubHttpMessageHandler handler,
         HttpStatusCode status = HttpStatusCode.OK,
         bool withCredentials = true)
     {
         handler = new StubHttpMessageHandler(json, status);
-        var http = new HttpClient(handler);
-        var opts = new BitvavoRestOptions();
-        if (withCredentials)
-        {
-            opts.ApiCredentials = new BitvavoCredentials("test-key", "test-secret");
-        }
-
-        var client = new BitvavoRestClient(http, null, Options.Create(opts));
-        var apiClient = (BitvavoRestClientSpotApi)client.SpotApi;
-        return new BitvavoRestClientSpotApiReport(apiClient);
+        return handler.RestClient(withCredentials).SpotApi.Report;
     }
 
     // ── public endpoints ──────────────────────────────────────────────────────────────────

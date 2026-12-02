@@ -1,11 +1,7 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Text.Json;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Internal;
@@ -14,6 +10,7 @@ using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -51,11 +48,6 @@ public class BitvavoRestSharedTriggerOrdersTests
     /// <summary>DELETE /order answers with the order id, the client order id and the operator.</summary>
     private const string CanceledOrderId = """{"orderId":"0b4c9c3a-3d3e-4f75-9a62-6a3a5b0d7c01","clientOrderId":"2be7d0df-d8dc-7b93-a550-8876f3b393e9","operatorId":7}""";
 
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
-
-    private static ExchangeParameters Operator(long id = 7)
-        => new(new ExchangeParameter(BitvavoExchange.ExchangeName, BitvavoSharedParameters.OperatorId, id));
-
     private static ExchangeParameters OperatorAndTriggerReference(object triggerReference)
         => new(
             new ExchangeParameter(BitvavoExchange.ExchangeName, BitvavoSharedParameters.OperatorId, 7L),
@@ -63,15 +55,6 @@ public class BitvavoRestSharedTriggerOrdersTests
 
     private static PlaceSpotTriggerOrderRequest SellStopLoss(SharedQuantity? quantity = null, decimal? limitPrice = null, ExchangeParameters? parameters = null)
         => new(EthEur, SharedTriggerPriceDirection.PriceBelow, 1500m, SharedOrderSide.Sell, quantity ?? SharedQuantity.Base(0.5m), limitPrice, parameters ?? Operator());
-
-    private static async Task<string> BodyOf(HttpRequestMessage request)
-        => await request.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-    private static void ShouldBeSigned(HttpRequestMessage request)
-    {
-        request.Headers.GetValues("Bitvavo-Access-Key").ShouldHaveSingleItem().ShouldBe("test-key");
-        request.Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-    }
 
     // ── place ────────────────────────────────────────────────────────────────────────────
 
@@ -88,8 +71,8 @@ public class BitvavoRestSharedTriggerOrdersTests
         var request = handler.Requests.ShouldHaveSingleItem();
         request.Method.ShouldBe(HttpMethod.Post);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/order");
-        (await BodyOf(request)).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderType":"stopLoss","side":"sell","triggerAmount":"1500","triggerReference":"lastTrade","triggerType":"price"}""");
-        ShouldBeSigned(request);
+        (await request.BodyAsync()).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderType":"stopLoss","side":"sell","triggerAmount":"1500","triggerReference":"lastTrade","triggerType":"price"}""");
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -105,7 +88,7 @@ public class BitvavoRestSharedTriggerOrdersTests
 
         result.Success.ShouldBeTrue();
         var request = handler.Requests.ShouldHaveSingleItem();
-        (await BodyOf(request)).ShouldBe("""{"amount":"0.5","clientOrderId":"2be7d0df-d8dc-7b93-a550-8876f3b393e9","market":"ETH-EUR","operatorId":7,"orderType":"stopLossLimit","price":"1490","side":"sell","timeInForce":"GTC","triggerAmount":"1500","triggerReference":"lastTrade","triggerType":"price"}""");
+        (await request.BodyAsync()).ShouldBe("""{"amount":"0.5","clientOrderId":"2be7d0df-d8dc-7b93-a550-8876f3b393e9","market":"ETH-EUR","operatorId":7,"orderType":"stopLossLimit","price":"1490","side":"sell","timeInForce":"GTC","triggerAmount":"1500","triggerReference":"lastTrade","triggerType":"price"}""");
     }
 
     [Fact]
@@ -120,8 +103,8 @@ public class BitvavoRestSharedTriggerOrdersTests
         await api.PlaceSpotTriggerOrderAsync(limit, TestContext.Current.CancellationToken);
 
         handler.Requests.Count.ShouldBe(2);
-        (await BodyOf(handler.Requests[0])).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderType":"takeProfit","side":"sell","triggerAmount":"2000","triggerReference":"lastTrade","triggerType":"price"}""");
-        (await BodyOf(handler.Requests[1])).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderType":"takeProfitLimit","price":"1995","side":"sell","triggerAmount":"2000","triggerReference":"lastTrade","triggerType":"price"}""");
+        (await handler.Requests[0].BodyAsync()).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderType":"takeProfit","side":"sell","triggerAmount":"2000","triggerReference":"lastTrade","triggerType":"price"}""");
+        (await handler.Requests[1].BodyAsync()).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderType":"takeProfitLimit","price":"1995","side":"sell","triggerAmount":"2000","triggerReference":"lastTrade","triggerType":"price"}""");
     }
 
     /// <summary>Worse means lower for a sell and higher for a buy (stop loss); better means higher for a sell and lower for a buy (take profit).</summary>
@@ -142,7 +125,7 @@ public class BitvavoRestSharedTriggerOrdersTests
 
         await api.PlaceSpotTriggerOrderAsync(order, TestContext.Current.CancellationToken);
 
-        using var body = JsonDocument.Parse(await BodyOf(handler.Requests.ShouldHaveSingleItem()));
+        using var body = JsonDocument.Parse(await handler.Requests.ShouldHaveSingleItem().BodyAsync());
         body.RootElement.GetProperty("side").GetString().ShouldBe(wireSide);
         body.RootElement.GetProperty("orderType").GetString().ShouldBe(wireType);
     }
@@ -159,7 +142,7 @@ public class BitvavoRestSharedTriggerOrdersTests
 
         await api.PlaceSpotTriggerOrderAsync(SellStopLoss(parameters: OperatorAndTriggerReference(reference)), TestContext.Current.CancellationToken);
 
-        using var body = JsonDocument.Parse(await BodyOf(handler.Requests.ShouldHaveSingleItem()));
+        using var body = JsonDocument.Parse(await handler.Requests.ShouldHaveSingleItem().BodyAsync());
         body.RootElement.GetProperty("triggerReference").GetString().ShouldBe(wire);
         body.RootElement.GetProperty("triggerType").GetString().ShouldBe("price");
     }
@@ -174,7 +157,7 @@ public class BitvavoRestSharedTriggerOrdersTests
         var result = await api.PlaceSpotTriggerOrderAsync(order, TestContext.Current.CancellationToken);
 
         result.Success.ShouldBeTrue();
-        (await BodyOf(handler.Requests.ShouldHaveSingleItem())).ShouldBe("""{"amountQuote":"100","market":"ETH-EUR","operatorId":7,"orderType":"stopLoss","side":"buy","triggerAmount":"2000","triggerReference":"lastTrade","triggerType":"price"}""");
+        (await handler.Requests.ShouldHaveSingleItem().BodyAsync()).ShouldBe("""{"amountQuote":"100","market":"ETH-EUR","operatorId":7,"orderType":"stopLoss","side":"buy","triggerAmount":"2000","triggerReference":"lastTrade","triggerType":"price"}""");
     }
 
     [Fact]
@@ -190,8 +173,8 @@ public class BitvavoRestSharedTriggerOrdersTests
         await api.PlaceSpotTriggerOrderAsync(market, TestContext.Current.CancellationToken);
         await api.PlaceSpotTriggerOrderAsync(limit, TestContext.Current.CancellationToken);
 
-        (await BodyOf(handler.Requests[0])).ShouldNotContain("timeInForce");
-        (await BodyOf(handler.Requests[1])).ShouldContain("\"timeInForce\":\"IOC\"");
+        (await handler.Requests[0].BodyAsync()).ShouldNotContain("timeInForce");
+        (await handler.Requests[1].BodyAsync()).ShouldContain("\"timeInForce\":\"IOC\"");
     }
 
     [Fact]
@@ -297,7 +280,7 @@ public class BitvavoRestSharedTriggerOrdersTests
         request.Method.ShouldBe(HttpMethod.Get);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/order?market=ETH-EUR&orderId=0b4c9c3a-3d3e-4f75-9a62-6a3a5b0d7c01");
         request.Content.ShouldBeNull();
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
 
         var order = result.Data;
         order.TriggerOrderId.ShouldBe(TriggerOrderId);
@@ -400,7 +383,7 @@ public class BitvavoRestSharedTriggerOrdersTests
     [Fact]
     public async Task An_unknown_order_id_is_an_UnknownOrder_error_with_the_servers_code()
     {
-        var handler = new StubHttpMessageHandler("""{"errorCode":240,"error":"The order does not exist or is no longer active."}""", HttpStatusCode.NotFound);
+        var handler = StubHttpMessageHandler.UnknownOrder();
         var api = handler.RestClient().SpotApi.SharedApi;
 
         var result = await api.GetSpotTriggerOrderAsync(new GetOrderRequest(EthEur, TriggerOrderId), TestContext.Current.CancellationToken);
@@ -452,7 +435,7 @@ public class BitvavoRestSharedTriggerOrdersTests
         request.Method.ShouldBe(HttpMethod.Delete);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/order?market=ETH-EUR&operatorId=7&orderId=0b4c9c3a-3d3e-4f75-9a62-6a3a5b0d7c01");
         request.Content.ShouldBeNull();
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -495,7 +478,7 @@ public class BitvavoRestSharedTriggerOrdersTests
     [Fact]
     public async Task Canceling_an_order_that_is_filled_canceled_or_unknown_is_an_UnknownOrder_error()
     {
-        var handler = new StubHttpMessageHandler("""{"errorCode":240,"error":"The order does not exist or is no longer active."}""", HttpStatusCode.NotFound);
+        var handler = StubHttpMessageHandler.UnknownOrder();
         var api = handler.RestClient().SpotApi.SharedApi;
 
         var result = await api.CancelSpotTriggerOrderAsync(new CancelOrderRequest(EthEur, TriggerOrderId, Operator()), TestContext.Current.CancellationToken);

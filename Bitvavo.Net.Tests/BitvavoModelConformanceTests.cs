@@ -1,14 +1,13 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
 using System.Text.Json;
 using Bitvavo.Net.Clients.MessageHandlers;
 using Bitvavo.Net.Enums;
-using Bitvavo.Net.Objects.Internal;
 using Bitvavo.Net.Objects.Models.Spot;
 using Bitvavo.Net.Objects.Models.Spot.Streams;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoWireJson;
 
 namespace Bitvavo.Net.Tests;
 
@@ -18,10 +17,6 @@ namespace Bitvavo.Net.Tests;
 /// </summary>
 public class BitvavoModelConformanceTests
 {
-    private static JsonSerializerOptions Options { get; } = new BitvavoRestSpotMessageHandler(BitvavoErrors.SpotMapping).Options;
-
-    private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Options)!;
-
     // ── GET /v2/markets ──────────────────────────────────────────────────────────────────
 
     /// <summary>The BTC-EUR entry as the live API returns it (2026-10-05): <c>pricePrecision</c> is null on every market, the tick size is the price grid.</summary>

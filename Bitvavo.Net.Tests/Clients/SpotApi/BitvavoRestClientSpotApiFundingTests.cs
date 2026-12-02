@@ -1,16 +1,9 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
-using Bitvavo.Net.Clients;
-using Bitvavo.Net.Clients.SpotApi;
-using Bitvavo.Net.Objects.Options;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
+using Bitvavo.Net.Interfaces.Clients.SpotApi;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi;
 
@@ -20,20 +13,13 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi;
 /// </summary>
 public class BitvavoRestClientSpotApiFundingTests
 {
-    private static BitvavoRestClientSpotApiFunding FundingClientReturning(
+    private static IBitvavoRestClientSpotApiFunding FundingClientReturning(
         string json,
         out StubHttpMessageHandler handler,
         HttpStatusCode status = HttpStatusCode.OK)
     {
         handler = new StubHttpMessageHandler(json, status);
-        var http = new HttpClient(handler);
-        var opts = new BitvavoRestOptions
-        {
-            ApiCredentials = new BitvavoCredentials("test-key", "test-secret"),
-        };
-        var client = new BitvavoRestClient(http, null, Options.Create(opts));
-        var apiClient = (BitvavoRestClientSpotApi)client.SpotApi;
-        return new BitvavoRestClientSpotApiFunding(apiClient);
+        return handler.RestClient().SpotApi.Funding;
     }
 
     // ── GetDepositAddressAsync ────────────────────────────────────────────────────────────

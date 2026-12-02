@@ -1,21 +1,12 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net.Http;
-using System.Threading;
-using System.Threading.Tasks;
-using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Objects.Internal;
-using Bitvavo.Net.Objects.Options;
 using Bitvavo.Net.Tests.Clients.SpotApi;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.RateLimiting;
 using CryptoExchange.Net.RateLimiting.Filters;
 using CryptoExchange.Net.RateLimiting.Guards;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -36,13 +27,11 @@ public class BitvavoRateLimiterTests
         string response = "[]")
     {
         var handler = new StubHttpMessageHandler(response);
-        var options = new BitvavoRestOptions
+        var client = handler.RestClient(configure: options =>
         {
-            ApiCredentials = new BitvavoCredentials("test-key", "test-secret"),
-            RateLimitingBehaviour = behaviour,
-            RateLimitAdmission = admission,
-        };
-        var client = new BitvavoRestClient(new HttpClient(handler), null, Options.Create(options));
+            options.RateLimitingBehaviour = behaviour;
+            options.RateLimitAdmission = admission;
+        });
         return new ApiUnderTest((BitvavoRestClientSpotApi)client.SpotApi, handler);
     }
 

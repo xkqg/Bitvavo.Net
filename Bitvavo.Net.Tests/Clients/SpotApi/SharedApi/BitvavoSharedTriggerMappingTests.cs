@@ -1,6 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Enums;
 using Bitvavo.Net.Objects.Internal;
@@ -10,6 +9,7 @@ using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -21,8 +21,6 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 /// </summary>
 public class BitvavoSharedTriggerMappingTests
 {
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
-
     private static readonly DateTime CreatedAt = new(2024, 4, 26, 12, 0, 0, DateTimeKind.Utc);
 
     private static readonly DateTime UpdatedAt = new(2024, 4, 26, 12, 5, 0, DateTimeKind.Utc);

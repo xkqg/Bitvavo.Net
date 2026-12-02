@@ -1,7 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Net.Http;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Objects.Options;
 using Microsoft.Extensions.Options;
@@ -23,7 +21,7 @@ internal static class StubHttpMessageHandlerExtensions
         var options = new BitvavoRestOptions();
         if (withCredentials)
         {
-            options.ApiCredentials = new BitvavoCredentials("test-key", "test-secret");
+            options.ApiCredentials = new BitvavoCredentials(BitvavoTestCredentials.Key, BitvavoTestCredentials.Secret);
         }
 
         configure?.Invoke(options);

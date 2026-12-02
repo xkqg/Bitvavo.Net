@@ -1,17 +1,12 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
-using Bitvavo.Net.Clients.SpotApi;
-using Bitvavo.Net.Objects.Internal;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -34,20 +29,6 @@ public class BitvavoRestSharedOrderManagementTests
     /// <summary>DELETE /orders answers with the id and the operator of every canceled order.</summary>
     private const string CanceledOrders = """[{"orderId":"a8d4a0f2-5a7e-4c0b-8d58-1d3c5e4b2f10","operatorId":7},{"orderId":"c1f2e3d4-b5a6-4789-8a9b-0c1d2e3f4a5b","operatorId":7}]""";
 
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
-
-    private static ExchangeParameters Operator(long id = 7)
-        => new(new ExchangeParameter(BitvavoExchange.ExchangeName, BitvavoSharedParameters.OperatorId, id));
-
-    private static async Task<string> BodyOf(HttpRequestMessage request)
-        => await request.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-    private static void ShouldBeSigned(HttpRequestMessage request)
-    {
-        request.Headers.GetValues("Bitvavo-Access-Key").ShouldHaveSingleItem().ShouldBe("test-key");
-        request.Headers.GetValues("Bitvavo-Access-Signature").ShouldHaveSingleItem().Length.ShouldBe(64);
-    }
-
     // ── cancel all orders ────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -65,7 +46,7 @@ public class BitvavoRestSharedOrderManagementTests
         request.Method.ShouldBe(HttpMethod.Delete);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/orders?operatorId=7");
         request.Content.ShouldBeNull();
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -136,7 +117,7 @@ public class BitvavoRestSharedOrderManagementTests
         request.Method.ShouldBe(HttpMethod.Delete);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/orders?market=ETH-EUR&operatorId=7");
         request.Content.ShouldBeNull();
-        ShouldBeSigned(request);
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -221,8 +202,8 @@ public class BitvavoRestSharedOrderManagementTests
         var request = handler.Requests.ShouldHaveSingleItem();
         request.Method.ShouldBe(HttpMethod.Put);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/order");
-        (await BodyOf(request)).ShouldBe("""{"amount":"0.75","market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11","price":"1600"}""");
-        ShouldBeSigned(request);
+        (await request.BodyAsync()).ShouldBe("""{"amount":"0.75","market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11","price":"1600"}""");
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -235,7 +216,7 @@ public class BitvavoRestSharedOrderManagementTests
 
         result.Success.ShouldBeTrue();
         var request = handler.Requests.ShouldHaveSingleItem();
-        (await BodyOf(request)).ShouldBe("""{"market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11","price":"1600"}""");
+        (await request.BodyAsync()).ShouldBe("""{"market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11","price":"1600"}""");
     }
 
     [Fact]
@@ -247,7 +228,7 @@ public class BitvavoRestSharedOrderManagementTests
         await api.EditSpotOrderAsync(new EditOrderRequest(EthEur, LimitOrderId, SharedQuantity.Base(0.5m), null, Operator()), TestContext.Current.CancellationToken);
 
         var request = handler.Requests.ShouldHaveSingleItem();
-        (await BodyOf(request)).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11"}""");
+        (await request.BodyAsync()).ShouldBe("""{"amount":"0.5","market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11"}""");
     }
 
     [Fact]
@@ -259,7 +240,7 @@ public class BitvavoRestSharedOrderManagementTests
         await api.EditSpotOrderAsync(new EditOrderRequest(EthEur, LimitOrderId, SharedQuantity.Quote(250m), null, Operator()), TestContext.Current.CancellationToken);
 
         var request = handler.Requests.ShouldHaveSingleItem();
-        (await BodyOf(request)).ShouldBe("""{"amountQuote":"250","market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11"}""");
+        (await request.BodyAsync()).ShouldBe("""{"amountQuote":"250","market":"ETH-EUR","operatorId":7,"orderId":"b8f5f5a4-6d1e-4a8c-9a3b-2f2f9d9a1c11"}""");
     }
 
     [Fact]
@@ -378,8 +359,8 @@ public class BitvavoRestSharedOrderManagementTests
         var request = handler.Requests.ShouldHaveSingleItem();
         request.Method.ShouldBe(HttpMethod.Put);
         request.RequestUri!.PathAndQuery.ShouldBe("/v2/order");
-        (await BodyOf(request)).ShouldBe("""{"clientOrderId":"2be7d0df-d8dc-7b93-a550-8876f3b393e9","market":"ETH-EUR","operatorId":7,"price":"1600"}""");
-        ShouldBeSigned(request);
+        (await request.BodyAsync()).ShouldBe("""{"clientOrderId":"2be7d0df-d8dc-7b93-a550-8876f3b393e9","market":"ETH-EUR","operatorId":7,"price":"1600"}""");
+        request.ShouldBeSigned();
     }
 
     [Fact]
@@ -409,7 +390,7 @@ public class BitvavoRestSharedOrderManagementTests
     [Fact]
     public async Task An_unknown_client_order_id_is_an_UnknownOrder_error()
     {
-        var handler = new StubHttpMessageHandler("""{"errorCode":240,"error":"The order does not exist or is no longer active."}""", HttpStatusCode.NotFound);
+        var handler = StubHttpMessageHandler.UnknownOrder();
         var api = handler.RestClient().SpotApi.SharedApi;
 
         var result = await api.EditSpotOrderByClientOrderIdAsync(new EditOrderRequest(EthEur, LimitClientOrderId, null, 1600m, Operator()), TestContext.Current.CancellationToken);

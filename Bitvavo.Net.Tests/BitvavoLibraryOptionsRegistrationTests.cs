@@ -1,10 +1,5 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Clients.SpotApi;
 using Bitvavo.Net.Extensions;
@@ -14,7 +9,6 @@ using Bitvavo.Net.Objects.Options;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Options;
 using CryptoExchange.Net.SharedApis;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Shouldly;
@@ -46,9 +40,7 @@ public class BitvavoLibraryOptionsRegistrationTests
             restOptionsDelegate: o => o.ReceiveWindowMs = 8_000,
             socketOptionsDelegate: o => o.ReceiveWindowMs = 8_000),
         OverloadKind.LibraryOptionsDelegate => services.AddBitvavo((BitvavoOptions o) => o.Rest.ReceiveWindowMs = 8_000),
-        OverloadKind.Configuration => services.AddBitvavo(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Rest:ReceiveWindowMs"] = "8000" })
-            .Build()),
+        OverloadKind.Configuration => services.AddBitvavo(TestConfiguration.From(new Dictionary<string, string?> { ["Rest:ReceiveWindowMs"] = "8000" })),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -137,16 +129,14 @@ public class BitvavoLibraryOptionsRegistrationTests
     [Fact]
     public void The_configuration_overload_binds_the_sections_and_normalises_them()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Rest:ReceiveWindowMs"] = "7000",
-                ["Socket:ReceiveWindowMs"] = "9000",
-                ["ApiCredentials:Spot:Key"] = "cfg-key",
-                ["ApiCredentials:Spot:Secret"] = "cfg-secret",
-                ["Environment:Name"] = "Live",
-            })
-            .Build();
+        var configuration = TestConfiguration.From(new Dictionary<string, string?>
+        {
+            ["Rest:ReceiveWindowMs"] = "7000",
+            ["Socket:ReceiveWindowMs"] = "9000",
+            ["ApiCredentials:Spot:Key"] = "cfg-key",
+            ["ApiCredentials:Spot:Secret"] = "cfg-secret",
+            ["Environment:Name"] = "Live",
+        });
 
         using var provider = new ServiceCollection().AddBitvavo(configuration).BuildServiceProvider();
 
@@ -162,9 +152,7 @@ public class BitvavoLibraryOptionsRegistrationTests
     [Fact]
     public void The_configuration_overload_rejects_an_unknown_environment_when_registering()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Environment:Name"] = "staging" })
-            .Build();
+        var configuration = TestConfiguration.From(new Dictionary<string, string?> { ["Environment:Name"] = "staging" });
 
         Should.Throw<InvalidOperationException>(() => new ServiceCollection().AddBitvavo(configuration));
     }
@@ -175,9 +163,7 @@ public class BitvavoLibraryOptionsRegistrationTests
             restOptionsDelegate: o => o.ApiCredentials = new BitvavoCredentials(key, "secret"),
             socketOptionsDelegate: o => o.ApiCredentials = new BitvavoCredentials(key, "secret")),
         OverloadKind.LibraryOptionsDelegate => services.AddBitvavo((BitvavoOptions o) => o.ApiCredentials = new BitvavoCredentials(key, "secret")),
-        OverloadKind.Configuration => services.AddBitvavo(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["ApiCredentials:Spot:Key"] = key, ["ApiCredentials:Spot:Secret"] = "secret" })
-            .Build()),
+        OverloadKind.Configuration => services.AddBitvavo(TestConfiguration.From(new Dictionary<string, string?> { ["ApiCredentials:Spot:Key"] = key, ["ApiCredentials:Spot:Secret"] = "secret" })),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -191,25 +177,16 @@ public class BitvavoLibraryOptionsRegistrationTests
     [InlineData(OverloadKind.Configuration)]
     public void The_credentials_of_a_registration_beat_the_process_wide_defaults(OverloadKind kind)
     {
-        var previousRest = BitvavoRestOptions.Default;
-        var previousSocket = BitvavoSocketOptions.Default;
-        try
-        {
-            BitvavoRestClient.SetDefaultOptions(o => o.ApiCredentials = new BitvavoCredentials("default-key", "default-secret"));
-            BitvavoSocketClient.SetDefaultOptions(o => o.ApiCredentials = new BitvavoCredentials("default-key", "default-secret"));
+        using var defaults = new ProcessWideDefaults();
+        BitvavoRestClient.SetDefaultOptions(o => o.ApiCredentials = new BitvavoCredentials("default-key", "default-secret"));
+        BitvavoSocketClient.SetDefaultOptions(o => o.ApiCredentials = new BitvavoCredentials("default-key", "default-secret"));
 
-            using var provider = RegisterWithKey(new ServiceCollection(), kind, "registered-key").BuildServiceProvider();
+        using var provider = RegisterWithKey(new ServiceCollection(), kind, "registered-key").BuildServiceProvider();
 
-            provider.GetRequiredService<IOptions<BitvavoRestOptions>>().Value.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key
-                .ShouldBe("registered-key");
-            provider.GetRequiredService<IOptions<BitvavoSocketOptions>>().Value.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key
-                .ShouldBe("registered-key");
-        }
-        finally
-        {
-            BitvavoRestOptions.Default = previousRest;
-            BitvavoSocketOptions.Default = previousSocket;
-        }
+        provider.GetRequiredService<IOptions<BitvavoRestOptions>>().Value.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key
+            .ShouldBe("registered-key");
+        provider.GetRequiredService<IOptions<BitvavoSocketOptions>>().Value.ApiCredentials.ShouldNotBeNull().Spot.ShouldNotBeNull().Key
+            .ShouldBe("registered-key");
     }
 
     /// <summary>

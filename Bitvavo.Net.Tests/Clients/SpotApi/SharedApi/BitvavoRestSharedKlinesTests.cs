@@ -1,11 +1,10 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Threading.Tasks;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -16,8 +15,6 @@ namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 public class BitvavoRestSharedKlinesTests
 {
     private const string Candles = """[[1714136400000,"3050","3120","3040","3100","8.5"],[1714132800000,"3000","3100","2950","3050","12.5"]]""";
-
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
 
     [Fact]
     public async Task Klines_are_mapped_and_the_interval_limit_and_window_are_sent()

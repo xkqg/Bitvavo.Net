@@ -1,16 +1,13 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
 using System.Net;
-using System.Net.Http;
-using System.Text;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients.SpotApi;
 using CryptoExchange.Net.Objects;
 using CryptoExchange.Net.Objects.Errors;
 using CryptoExchange.Net.SharedApis;
 using Shouldly;
 using Xunit;
+using static Bitvavo.Net.Tests.BitvavoSharedTestData;
 
 namespace Bitvavo.Net.Tests.Clients.SpotApi.SharedApi;
 
@@ -46,22 +43,6 @@ public class BitvavoRestSharedAccountTests
           {"transactionId":"tx-sell","executedAt":"2026-10-05T12:00:00.000Z","type":"sell","priceCurrency":"EUR","priceAmount":"60.00","sentCurrency":"BTC","sentAmount":"0.001","receivedCurrency":"EUR","receivedAmount":"59.85","feesCurrency":"EUR","feesAmount":"0.15","address":null}
         ],"currentPage":1,"totalPages":1,"maxItems":1}
         """;
-
-    private static SharedSymbol EthEur => new(TradingMode.Spot, "ETH", "EUR");
-
-    private static HttpResponseMessage Json(string body)
-        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-
-    /// <summary>A handler that answers every request the way Bitvavo answers a bad signature: HTTP 403 with error code 309.</summary>
-    private static StubHttpMessageHandler BadSignature()
-        => new("""{"errorCode":309,"error":"The signature is invalid."}""", HttpStatusCode.Forbidden);
-
-    private static void ShouldBeTheBadSignatureError(Error? error)
-    {
-        var serverError = error.ShouldBeOfType<ServerError>();
-        serverError.ErrorType.ShouldBe(ErrorType.Unauthorized);
-        serverError.Code.ShouldBe(309);
-    }
 
     // ── balances ─────────────────────────────────────────────────────────────────────────
 
@@ -146,12 +127,12 @@ public class BitvavoRestSharedAccountTests
     [Fact]
     public async Task A_failed_balance_call_passes_the_server_error_through()
     {
-        var api = BadSignature().RestClient().SpotApi.SharedApi;
+        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
 
         var result = await api.GetBalancesAsync(new GetBalancesRequest(), TestContext.Current.CancellationToken);
 
         result.Success.ShouldBeFalse();
-        ShouldBeTheBadSignatureError(result.Error);
+        result.Error.ShouldBeTheBadSignatureError();
     }
 
     [Fact]
@@ -240,12 +221,12 @@ public class BitvavoRestSharedAccountTests
     [Fact]
     public async Task A_failed_fee_call_passes_the_server_error_through()
     {
-        var api = BadSignature().RestClient().SpotApi.SharedApi;
+        var api = StubHttpMessageHandler.BadSignature().RestClient().SpotApi.SharedApi;
 
         var result = await api.GetFeesAsync(new GetFeeRequest(EthEur), TestContext.Current.CancellationToken);
 
         result.Success.ShouldBeFalse();
-        ShouldBeTheBadSignatureError(result.Error);
+        result.Error.ShouldBeTheBadSignatureError();
     }
 
     [Fact]
@@ -359,7 +340,7 @@ public class BitvavoRestSharedAccountTests
     [Fact]
     public async Task A_page_that_is_not_the_last_returns_the_request_for_the_next_page_and_the_token_continues_there()
     {
-        var handler = new StubHttpMessageHandler(request => Json(request.RequestUri!.Query.Contains("page=2") ? LedgerLastPage : LedgerFirstPage));
+        var handler = new StubHttpMessageHandler(request => StubHttpMessageHandler.Json(request.RequestUri!.Query.Contains("page=2") ? LedgerLastPage : LedgerFirstPage));
         var api = handler.RestClient().SpotApi.SharedApi;
         var request = new GetLedgerRequest(limit: 100);
 

@@ -1,13 +1,8 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System;
-using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Threading.Tasks;
 using Bitvavo.Net.Clients;
 using Bitvavo.Net.Enums;
-using Microsoft.Extensions.Options;
 using Shouldly;
 using Xunit;
 
@@ -21,8 +16,7 @@ public class BitvavoRestClientSpotApiExchangeDataTests
     private static BitvavoRestClient ClientReturning(string json, HttpStatusCode status, out StubHttpMessageHandler handler)
     {
         handler = new StubHttpMessageHandler(json, status);
-        var http = new HttpClient(handler);
-        return new BitvavoRestClient(http, null, Microsoft.Extensions.Options.Options.Create(new Bitvavo.Net.Objects.Options.BitvavoRestOptions()));
+        return handler.RestClient(withCredentials: false);
     }
 
     // ── GetMarketsAsync ───────────────────────────────────────────────────────────────────
