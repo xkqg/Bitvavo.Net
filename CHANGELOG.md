@@ -10,6 +10,7 @@ All notable changes to **Bitvavo.Net** are documented here. The format follows
 - The suite asserts every fact once: 1074 rows became 991 with no production class losing line or branch coverage. What a REST call sends is owned by the endpoint contract table (12 rows added for call shapes only per-client tests pinned, among them `ordersOpen` with `base` only, weight 100 as documented); the rules every Shared API capability follows are one theory each; same-member legacy V1 tests and mapping cases the client tests already drive are gone. `BitvavoTestSuiteOwnershipTests` keeps one owner per piece of test infrastructure.
 
 ### Changed
+- Release: `publish.yml` publishes through NuGet Trusted Publishing (GitHub OIDC) instead of a stored API key, and can be started by hand for an existing tag.
 - Internal: the deposit/withdrawal status and ledger entry type maps are lookup tables (`WireStringMap`) instead of string switches; same values, still case-insensitive.
 
 ## [0.5.2] — 2026-12-02

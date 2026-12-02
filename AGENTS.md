@@ -441,7 +441,7 @@ A capability = three things, nothing else:
 ## 22. CI, release, pull requests
 
 - `.github/workflows/ci.yml` (push and pull request to master): ubuntu and windows, SDK 8, 9, 10 and 11, restore, Release build with `-warnaserror`, tests on net8.0, net9.0, net10.0, net11.0, pack validation (exactly one `.nupkg`, no `.snupkg`).
-- `.github/workflows/publish.yml` (GitHub release published): same build and tests, pack, push to NuGet.
+- `.github/workflows/publish.yml` (GitHub release published, or started by hand for an existing tag): same build and tests, pack, push to NuGet through Trusted Publishing (GitHub OIDC, `NuGet/login`; no stored API key, secret `NUGET_USER` = the nuget.org profile name).
 - Release: bump `<Version>` in `Bitvavo.Net/Bitvavo.Net.csproj`, move `[Unreleased]` entries in `CHANGELOG.md` under the new version, publish a GitHub release.
 - Pull request: topic branch, test first, 0 warnings, all target frameworks green, describe change and motivation, reference the issue. See `CONTRIBUTING.md`.
 

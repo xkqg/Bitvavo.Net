@@ -3,6 +3,12 @@ name: Publish to NuGet
 on:
   release:
     types: [published]
+  # Publish an existing release tag again (for example after a failed push) with the current workflow.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, for example v0.5.2
+        required: true
 
 # Opt JS actions into Node 24 ahead of the Sept 2026 forced migration.
 env:
@@ -11,9 +17,15 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # NuGet Trusted Publishing: GitHub's OIDC token is exchanged for a one-hour nuget.org API key; no stored key.
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
 
       # The newest SDK (11) builds every target framework; the older SDKs bring the runtimes for the per-TFM test legs.
       - name: Setup .NET
@@ -42,5 +54,12 @@ jobs:
       - name: Pack
         run: dotnet pack Bitvavo.Net/Bitvavo.Net.csproj --no-build --configuration Release --output nupkgs
 
+      # NUGET_USER = the nuget.org profile name of the trusted-publishing policy owner (not the e-mail address).
+      - name: NuGet login (OIDC -> temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Push to NuGet
-        run: dotnet nuget push "nupkgs/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push "nupkgs/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
