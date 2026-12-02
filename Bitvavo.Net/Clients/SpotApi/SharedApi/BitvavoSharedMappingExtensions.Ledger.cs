@@ -1,7 +1,7 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
-using System.Collections.Frozen;
 using System.Collections.Generic;
+using Bitvavo.Net.Objects.Internal;
 using Bitvavo.Net.Objects.Models.Spot;
 using CryptoExchange.Net.SharedApis;
 
@@ -16,10 +16,10 @@ internal static partial class BitvavoSharedMappingExtensions
     /// well, never an exception.
     /// </summary>
     public static SharedLedgerEntryType ToSharedLedgerEntryType(this string? type)
-        => type is not null && LedgerEntryTypes.TryGetValue(type, out var mapped) ? mapped : SharedLedgerEntryType.Unknown;
+        => LedgerEntryTypes[type];
 
     /// <summary>The Shared ledger entry type of each Bitvavo transaction type, matched without regard to case.</summary>
-    private static readonly FrozenDictionary<string, SharedLedgerEntryType> LedgerEntryTypes = new Dictionary<string, SharedLedgerEntryType>
+    private static readonly WireStringMap<SharedLedgerEntryType> LedgerEntryTypes = new(new Dictionary<string, SharedLedgerEntryType>
     {
         // A filled order. The balances it moved are separate entries (an asset leaves, another arrives), all of this type.
         ["buy"] = SharedLedgerEntryType.Trade,
@@ -54,7 +54,7 @@ internal static partial class BitvavoSharedMappingExtensions
         // A manual assignment, by the account holder or by Bitvavo.
         ["manually_assigned"] = SharedLedgerEntryType.Unknown,
         ["manually_assigned_bitvavo"] = SharedLedgerEntryType.Unknown,
-    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }, SharedLedgerEntryType.Unknown);
 
     /// <summary>
     /// A Bitvavo transaction as Shared ledger entries: one entry per balance that moved, because a Shared entry is the change of one

@@ -1,9 +1,9 @@
 // Copyright (c) Bitvavo.Net contributors. Licensed under the MIT License.
 
 using System;
-using System.Collections.Frozen;
 using System.Collections.Generic;
 using Bitvavo.Net.Enums;
+using Bitvavo.Net.Objects.Internal;
 using CryptoExchange.Net.SharedApis;
 
 namespace Bitvavo.Net.Clients.SpotApi;
@@ -162,10 +162,10 @@ internal static partial class BitvavoSharedMappingExtensions
     /// progress. A status this library does not know is <see cref="SharedTransferStatus.Unknown"/>.
     /// </summary>
     public static SharedTransferStatus ToSharedTransferStatus(this string? status)
-        => status is not null && TransferStatuses.TryGetValue(status, out var mapped) ? mapped : SharedTransferStatus.Unknown;
+        => TransferStatuses[status];
 
     /// <summary>The Shared transfer status of each Bitvavo deposit and withdrawal status, matched without regard to case.</summary>
-    private static readonly FrozenDictionary<string, SharedTransferStatus> TransferStatuses = new Dictionary<string, SharedTransferStatus>
+    private static readonly WireStringMap<SharedTransferStatus> TransferStatuses = new(new Dictionary<string, SharedTransferStatus>
     {
         ["completed"] = SharedTransferStatus.Completed,
         ["awaiting_processing"] = SharedTransferStatus.InProgress,
@@ -176,7 +176,7 @@ internal static partial class BitvavoSharedMappingExtensions
         ["in_mempool"] = SharedTransferStatus.InProgress,
         ["processed"] = SharedTransferStatus.InProgress,
         ["canceled"] = SharedTransferStatus.Failed,
-    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }, SharedTransferStatus.Unknown);
 
     /// <summary>
     /// The number of decimal places a price grid step needs: <c>1.00</c> is 0, <c>0.50</c> is 1, <c>0.00001</c> is 5. Trailing zeros
